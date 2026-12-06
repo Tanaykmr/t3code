@@ -1,5 +1,9 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type BoardId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { useEffect } from "react";
 
 import { useRightPanelStore } from "./rightPanelStore";
@@ -27,10 +31,12 @@ export function useAgentBoardReveal(threadRef: ScopedThreadRef | null): void {
   useEffect(() => {
     if (!environmentId || !threadId) return;
     const ref: ScopedThreadRef = { environmentId, threadId };
+    let revealed: BoardId | undefined;
     return appAtomRegistry.subscribe(
       boardEnvironment.reveals({ environmentId, input: { threadId } }),
       (event) => {
-        if (event._tag !== "Success" || event.waiting) return;
+        if (event._tag !== "Success" || event.value.boardId === revealed) return;
+        revealed = event.value.boardId;
         const panels = useRightPanelStore.getState();
         panels.openProactive(
           ref,
