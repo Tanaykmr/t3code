@@ -13199,5 +13199,8 @@
   "fcc7f0496a2314f6": "Ajoutez une clé API Boat dans Paramètres → Environnements → Machines Boat sur le serveur qui doit posséder la machine.",
   "0e5a64d21655b51d": "Pour utiliser explicitement une compétence, commencez votre message par {command}.",
   "ddfbde0a22e9460f": "Description de la compétence (facultatif)",
-  "e8c274230ef8799d": "La dernière exécution n’a envoyé aucun rapport"
+  "e8c274230ef8799d": "La dernière exécution n’a envoyé aucun rapport",
+  "c922f12e79b2272c": "Ouvrir sur le tableau",
+  "939bec68129c3765": "Impossible d’ouvrir sur le tableau",
+  "241bb596750135a5": "Ouvrir sur le tableau (remplace le dessin actuel)"
 }

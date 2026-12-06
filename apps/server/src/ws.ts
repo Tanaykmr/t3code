@@ -2540,6 +2540,13 @@ export const layerWsRpc = (
         [WS_METHODS.agentFeedbackAnswerRequest]: (input) => feedbackStore.answer(input),
         [WS_METHODS.boardGet]: (input) => boards.get(input.threadId),
         [WS_METHODS.boardCreate]: (input) => boards.create(input.threadId),
+        [WS_METHODS.boardImportAttachment]: (input) =>
+          boards.importAttachment({
+            threadId: input.threadId,
+            attachmentsDir: config.attachmentsDir,
+            selector: input.attachmentId,
+          }),
+        [WS_METHODS.boardSubscribeReveals]: (input) => boards.subscribeReveals(input.threadId),
         [WS_METHODS.boardApply]: (batch) => boards.apply({ actor: currentSessionId, batch }),
         [WS_METHODS.boardGetFiles]: (input) => boards.getFiles(input),
         [WS_METHODS.boardSubscribe]: (input) => boards.subscribe(input.threadId),

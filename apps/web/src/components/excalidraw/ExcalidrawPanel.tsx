@@ -131,7 +131,6 @@ function BoardEditor(props: {
     return {
       elements: scene.elements,
       appState: { viewBackgroundColor: scene.viewBackgroundColor },
-      scrollToContent: scene.elements.length > 0,
       ...(libraryItems ? { libraryItems } : {}),
     };
   });

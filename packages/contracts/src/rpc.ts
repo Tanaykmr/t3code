@@ -529,8 +529,11 @@ import {
   BoardFileData,
   BoardGetFilesInput,
   BoardGetInput,
+  BoardImportAttachmentInput,
+  BoardImportError,
   BoardHeader,
   BoardReadError,
+  BoardRevealEvent,
   BoardSnapshot,
   BoardStreamEvent,
   BoardSubscribeInput,
@@ -626,6 +629,8 @@ export const WS_METHODS = {
 
   boardGet: "board.get",
   boardCreate: "board.create",
+  boardImportAttachment: "board.importAttachment",
+  boardSubscribeReveals: "board.subscribeReveals",
   boardApply: "board.apply",
   boardGetFiles: "board.getFiles",
   boardSubscribe: "board.subscribe",
@@ -2710,6 +2715,19 @@ const WsBoardCreateRpc = Rpc.make(WS_METHODS.boardCreate, {
   error: Schema.Union([BoardReadError, EnvironmentAuthorizationError]),
 });
 
+const WsBoardImportAttachmentRpc = Rpc.make(WS_METHODS.boardImportAttachment, {
+  payload: BoardImportAttachmentInput,
+  success: BoardHeader,
+  error: Schema.Union([BoardImportError, BoardReadError, EnvironmentAuthorizationError]),
+});
+
+const WsBoardSubscribeRevealsRpc = Rpc.make(WS_METHODS.boardSubscribeReveals, {
+  payload: BoardSubscribeInput,
+  success: BoardRevealEvent,
+  error: Schema.Union([BoardReadError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
 const WsBoardApplyRpc = Rpc.make(WS_METHODS.boardApply, {
   payload: BoardEditBatch,
   success: BoardApplyResult,
@@ -2981,6 +2999,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeDiscoveredLocalServersRpc,
   WsBoardGetRpc,
   WsBoardCreateRpc,
+  WsBoardImportAttachmentRpc,
+  WsBoardSubscribeRevealsRpc,
   WsBoardApplyRpc,
   WsBoardGetFilesRpc,
   WsBoardSubscribeRpc,

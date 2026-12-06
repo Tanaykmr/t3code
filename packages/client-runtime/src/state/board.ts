@@ -149,6 +149,15 @@ export function createBoardEnvironmentAtoms<R, E>(
       label: "environment-data:board:create",
       tag: WS_METHODS.boardCreate,
     }),
+    importAttachment: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:board:import-attachment",
+      tag: WS_METHODS.boardImportAttachment,
+    }),
+    reveals: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:board:reveals",
+      tag: WS_METHODS.boardSubscribeReveals,
+      idleTtlMs: 0,
+    }),
     apply: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:board:apply",
       tag: WS_METHODS.boardApply,

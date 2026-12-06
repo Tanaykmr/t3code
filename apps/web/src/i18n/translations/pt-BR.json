@@ -13199,5 +13199,8 @@
   "fcc7f0496a2314f6": "Adicione uma chave de API do Boat em Configurações → Ambientes → Máquinas do Boat no servidor que deve ser dono da máquina.",
   "0e5a64d21655b51d": "Para usar uma habilidade explicitamente, comece sua mensagem com {command}.",
   "ddfbde0a22e9460f": "Descrição da habilidade (opcional)",
-  "e8c274230ef8799d": "A última execução não enviou um relatório"
+  "e8c274230ef8799d": "A última execução não enviou um relatório",
+  "c922f12e79b2272c": "Abrir no quadro",
+  "939bec68129c3765": "Não foi possível abrir no quadro",
+  "241bb596750135a5": "Abrir no quadro (substitui o desenho atual)"
 }

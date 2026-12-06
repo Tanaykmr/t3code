@@ -1,4 +1,5 @@
 import {
+  BOARD_IMPORT_MAX_BYTES,
   type BoardEditBatch,
   type BoardElement,
   type BoardHeader,
@@ -20,13 +21,12 @@ import * as BoardService from "./BoardService.ts";
 const threadId = ThreadId.make("thread-board");
 const otherThreadId = ThreadId.make("thread-other");
 const missingThreadId = ThreadId.make("thread-missing");
+const importedThreadId = ThreadId.make("thread-import");
 
 const layerThreads = Layer.succeed(ProjectionStore.ProjectionStoreV2, {
   getThreadTitles: (ids: ReadonlyArray<ThreadId>) =>
     Effect.succeed(
-      Object.fromEntries(
-        ids.filter((id) => id === threadId || id === otherThreadId).map((id) => [id, "Thread"]),
-      ),
+      Object.fromEntries(ids.filter((id) => id !== missingThreadId).map((id) => [id, "Thread"])),
     ),
 } as unknown as ProjectionStore.ProjectionStoreV2["Service"]);
 
@@ -71,7 +71,134 @@ const token = (accepted: { readonly version: number; readonly versionNonce: numb
 const PNG_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
+const sceneBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+
 layer("BoardService", (it) => {
+  it.effect(
+    "atomically replaces a board with native elements, bindings, files, and background",
+    () =>
+      Effect.gen(function* () {
+        const threadId = importedThreadId;
+        const boards = yield* BoardService.BoardService;
+        const previous = yield* boards.create(threadId);
+        yield* boards.apply({
+          actor: "session",
+          batch: batch(previous, "previous", [{ type: "create", element: element("old") }]),
+        });
+        const elements = [
+          element("box", {
+            width: 100,
+            height: 60,
+            angle: 0,
+            version: 6,
+            boundElements: [{ id: "label", type: "text" }],
+          }),
+          element("label", {
+            type: "text",
+            index: "a1",
+            width: 70,
+            height: 22,
+            angle: 0,
+            containerId: "box",
+            text: "An original label",
+          }),
+          element("image", {
+            type: "image",
+            index: "a2",
+            width: 10,
+            height: 10,
+            angle: 0,
+            fileId: "pixel",
+            status: "saved",
+          }),
+        ];
+        const first = yield* Deferred.make<void>();
+        const received = yield* boards.subscribe(threadId).pipe(
+          Stream.tap(() => Deferred.succeed(first, undefined)),
+          Stream.take(2),
+          Stream.runCollect,
+          Effect.forkScoped,
+        );
+        yield* Deferred.await(first);
+        const imported = yield* boards.importScene({
+          threadId,
+          bytes: sceneBytes({
+            type: "excalidraw",
+            version: 2,
+            elements,
+            appState: { viewBackgroundColor: "#f4f1e9" },
+            files: {
+              pixel: { id: "pixel", mimeType: "image/png", dataURL: PNG_DATA_URL, created: 123 },
+            },
+          }),
+        });
+        expect(imported).toMatchObject({ revision: 2, orderRevision: 2 });
+        expect(imported.boardId).not.toBe(previous.boardId);
+        const live = Array.from(yield* Fiber.join(received));
+        const stored = yield* boards.get(threadId);
+        expect(live[1]).toEqual({ type: "snapshot", snapshot: stored });
+        expect(stored).toMatchObject({
+          board: imported,
+          settings: { viewBackgroundColor: "#f4f1e9" },
+          files: [{ id: "pixel", created: 123 }],
+        });
+        expect(stored?.elements).toEqual(elements);
+        expect(
+          yield* boards.getFiles({ threadId, boardId: imported.boardId, fileIds: ["pixel"] }),
+        ).toEqual([{ id: "pixel", mimeType: "image/png", dataURL: PNG_DATA_URL }]);
+        expect(
+          yield* boards
+            .apply({
+              actor: "session",
+              batch: batch(previous, "late", [{ type: "create", element: element("stale") }]),
+            })
+            .pipe(Effect.flip),
+        ).toMatchObject({ _tag: "BoardNotFoundError" });
+        yield* boards.importScene({
+          threadId,
+          bytes: sceneBytes({ type: "excalidraw", version: 2, elements: [] }),
+        });
+        expect(yield* boards.get(threadId)).toMatchObject({
+          elements: [],
+          files: [],
+          settings: { viewBackgroundColor: "#ffffff" },
+        });
+      }),
+  );
+
+  it.effect("rejects invalid and oversized imports before touching the board", () =>
+    Effect.gen(function* () {
+      const threadId = importedThreadId;
+      const boards = yield* BoardService.BoardService;
+      const original = yield* boards.create(threadId);
+      for (const [bytes, message] of [
+        [new TextEncoder().encode("not JSON"), /native Excalidraw scene/],
+        [sceneBytes({ elements: [] }), /native Excalidraw scene/],
+        [
+          sceneBytes({ type: "excalidraw", version: 2, elements: [{ id: "bad" }] }),
+          /invalid or duplicate/,
+        ],
+        [
+          sceneBytes({
+            type: "excalidraw",
+            version: 2,
+            elements: [],
+            files: {
+              broken: { id: "broken", created: 1, mimeType: "image/png", dataURL: "not embedded" },
+            },
+          }),
+          /Invalid Excalidraw image/,
+        ],
+        [new Uint8Array(BOARD_IMPORT_MAX_BYTES + 1), /32 MiB/],
+      ] as const) {
+        const error = yield* boards.importScene({ threadId, bytes }).pipe(Effect.flip);
+        expect(error).toMatchObject({ _tag: "BoardImportError" });
+        expect(error.message).toMatch(message);
+      }
+      expect((yield* boards.get(threadId))?.board).toEqual(original);
+    }),
+  );
+
   it.effect("creates one board per thread and never creates on read", () =>
     Effect.gen(function* () {
       const boards = yield* BoardService.BoardService;

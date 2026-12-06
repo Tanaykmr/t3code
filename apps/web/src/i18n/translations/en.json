@@ -13208,5 +13208,8 @@
   "fcc7f0496a2314f6": "Add a Boat API key under Settings → Environments → Boat machines on the server that should own the machine.",
   "0e5a64d21655b51d": "To use a skill explicitly, start your message with {command}.",
   "ddfbde0a22e9460f": "Skill description (optional)",
-  "e8c274230ef8799d": "Last run was quiet"
+  "e8c274230ef8799d": "Last run was quiet",
+  "c922f12e79b2272c": "Open on board",
+  "939bec68129c3765": "Could not open on board",
+  "241bb596750135a5": "Open on board (replaces the current drawing)"
 }
