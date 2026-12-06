@@ -16,6 +16,27 @@ it("names the open right-panel dialog", async () => {
   await expect.element(dialog).not.toHaveAccessibleName("");
 });
 
+it("keeps the composer interactive when a non-modal board sheet opens", async () => {
+  const onClose = vi.fn();
+  const view = (open: boolean) => (
+    <>
+      <input aria-label="Composer" />
+      <RightPanelSheet open={open} animationDurationMs={0} onClose={onClose} keepChatFocus>
+        <button type="button">Board tool</button>
+      </RightPanelSheet>
+    </>
+  );
+  await using screen = await render(view(false));
+  const composer = page.getByRole("textbox", { name: "Composer" });
+  (composer.element() as HTMLElement).focus();
+  await screen.rerender(view(true));
+  await expect.element(page.getByRole("dialog")).toBeVisible();
+  await expect.element(composer).toHaveFocus();
+  await userEvent.keyboard("Keep typing");
+  await expect.element(composer).toHaveValue("Keep typing");
+  expect(onClose).not.toHaveBeenCalled();
+});
+
 it("stays open when a held Esc repeats after closing a nested menu", async () => {
   const onClose = vi.fn();
   await using _screen = await render(
