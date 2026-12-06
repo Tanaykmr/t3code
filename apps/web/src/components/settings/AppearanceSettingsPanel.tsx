@@ -4,6 +4,7 @@ import { msg, useGT, useMessages } from "gt-react";
 import {
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
   DEFAULT_UNIFIED_SETTINGS,
+  type BoardDrawEffect,
   type ChatWidth,
   type HtmlPreviewWidth,
   type EffortDisplay,
@@ -91,6 +92,15 @@ const EFFORT_DISPLAY_LABELS: Record<EffortDisplay, string> = {
   label: msg("Word", { $context: "show effort as a word" }),
   bars: msg("Bars", { $context: "show effort as bars" }),
 };
+
+const BOARD_DRAW_EFFECT_LABELS: Record<BoardDrawEffect, string> = {
+  off: msg("Off", { $context: "agent drawing effect" }),
+  stagger: msg("One by one", { $context: "agent drawing effect" }),
+  "draw-on": msg("Draw on", { $context: "agent drawing effect" }),
+};
+
+const isBoardDrawEffect = (value: unknown): value is BoardDrawEffect =>
+  value === "off" || value === "stagger" || value === "draw-on";
 
 export function AppearanceSettingsPanel() {
   const searchableSetting = useSearchableSetting();
@@ -408,6 +418,45 @@ export function AppearanceSettingsPanel() {
               }
               aria-label={gt("Render math")}
             />
+          }
+        />
+        <SettingsRow
+          {...searchableSetting("board-draw-effect")}
+          description={gt(
+            "How an agent's drawing appears on an open board: all at once, one shape at a time, or traced like a pen.",
+          )}
+          resetAction={
+            settings.boardDrawEffect !== DEFAULT_UNIFIED_SETTINGS.boardDrawEffect ? (
+              <SettingResetButton
+                ariaLabel={gt("Reset agent drawing to default")}
+                onClick={() =>
+                  updateSettings({ boardDrawEffect: DEFAULT_UNIFIED_SETTINGS.boardDrawEffect })
+                }
+              />
+            ) : null
+          }
+          control={
+            <div className="w-full sm:w-40">
+              <Select
+                value={settings.boardDrawEffect}
+                onValueChange={(value) => {
+                  if (isBoardDrawEffect(value)) updateSettings({ boardDrawEffect: value });
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-full min-w-0"
+                  aria-label={gt("Agent drawing")}
+                >
+                  <SelectValue>{m(BOARD_DRAW_EFFECT_LABELS[settings.boardDrawEffect])}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  <SelectItem value="off">{m(BOARD_DRAW_EFFECT_LABELS.off)}</SelectItem>
+                  <SelectItem value="stagger">{m(BOARD_DRAW_EFFECT_LABELS.stagger)}</SelectItem>
+                  <SelectItem value="draw-on">{gt("Draw on (default)")}</SelectItem>
+                </SelectPopup>
+              </Select>
+            </div>
           }
         />
         <AdvancedSettings

@@ -13209,5 +13209,13 @@
   "e8c274230ef8799d": "Den senaste körningen skickade ingen rapport",
   "c922f12e79b2272c": "Öppna på ritytan",
   "939bec68129c3765": "Det gick inte att öppna på ritytan",
-  "241bb596750135a5": "Öppna på ritytan (ersätter den aktuella ritningen)"
+  "241bb596750135a5": "Öppna på ritytan (ersätter den aktuella ritningen)",
+  "d030ca904b9b64d7": "En i taget",
+  "2195f633c084f565": "Rita fram",
+  "66e64212e58cc91b": "Hur en agents ritning visas på en öppen rityta: allt på en gång, en form i taget eller framritad som med en penna.",
+  "c516220268664425": "Återställ agentens ritning till standard",
+  "82461f4c07c4e43c": "Agentens ritning",
+  "ade51b8765b78646": "Rita fram (standard)",
+  "4ff6a0ac3547f6a1": "rityta excalidraw whiteboard diagram animation rita en i taget penna",
+  "7351620782d2e759": "Av"
 }

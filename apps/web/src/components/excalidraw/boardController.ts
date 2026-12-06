@@ -7,6 +7,7 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import type { BoardView } from "@t3tools/client-runtime/state/board";
+import type { BoardDrawEffect } from "@t3tools/contracts/settings";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   BOARD_GET_FILES_MAX,
@@ -20,6 +21,8 @@ import * as Cause from "effect/Cause";
 import { randomUUID } from "../../lib/utils";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { boardEnvironment } from "../../state/board";
+import { type AgentDrawStep, agentDrawCandidates, planAgentDraw } from "./agentDraw";
+import { type AgentDrawOverlay, createAgentDrawOverlay } from "./agentDrawOverlay";
 import {
   acknowledge,
   copyWithFreshIds,
@@ -50,6 +53,15 @@ interface BoardTarget {
 
 const RETRY_MS = 2_000;
 const COALESCE_MS = 150;
+const OWN_MUTATIONS_KEPT = 64;
+/** Steps landing this close together share one editor update. */
+const LAND_WINDOW_MS = 100;
+
+export interface BoardDrawInput {
+  readonly effect: BoardDrawEffect;
+  /** Whether this thread's agent is running, so another writer's delta is its drawing. */
+  readonly agentActive: boolean;
+}
 
 const boardFailureTag = (failure: unknown) =>
   failure !== null && typeof failure === "object" && "_tag" in failure ? failure._tag : null;
@@ -122,6 +134,15 @@ export class BoardController {
   private sending = false;
   private saveState: SaveState = "saved";
   private readonly listeners = new Set<() => void>();
+  /** Our recent batches, so their deltas are never mistaken for an agent drawing. */
+  private readonly ownMutations = new Set<string>();
+  /** New agent records kept off the canvas until their step of the drawing effect lands. */
+  private revealing = new Set<string>();
+  private revealSteps: ReadonlyArray<AgentDrawStep> = [];
+  private revealActive = false;
+  private revealTimer: number | null = null;
+  private overlay: AgentDrawOverlay | null = null;
+  private overlayHost: HTMLElement | null = null;
 
   constructor(private readonly target: BoardTarget) {}
 
@@ -193,8 +214,14 @@ export class BoardController {
     if (hasUnsavedWork(this.session) && this.flushTimer === null) this.send();
   };
 
+  setOverlayHost(host: HTMLElement | null) {
+    this.overlayHost = host;
+  }
+
   detach() {
+    this.stopReveal();
     this.api = null;
+    this.overlayHost = null;
     this.held = new Set();
     if (this.fileRetryTimer !== null) window.clearTimeout(this.fileRetryTimer);
     this.fileRetryTimer = null;
@@ -204,9 +231,102 @@ export class BoardController {
     this.send();
   }
 
-  setView(view: ReadyBoardView) {
+  setView(view: ReadyBoardView, draw?: BoardDrawInput) {
+    const fresh = view !== this.view;
     this.view = view;
+    if (fresh && draw !== undefined) this.startReveal(view, draw);
     this.sync();
+  }
+
+  private startReveal(view: ReadyBoardView, draw: BoardDrawInput) {
+    const { api } = this;
+    if (api === null || draw.effect === "off" || document.visibilityState === "hidden") return;
+    const shown = new Set(
+      api
+        .getSceneElementsIncludingDeleted()
+        .filter((element) => !element.isDeleted)
+        .map((element) => element.id),
+    );
+    const candidates = agentDrawCandidates({
+      view,
+      agentActive: draw.agentActive,
+      isOwnMutation: (id) => this.ownMutations.has(id),
+      isShown: (id) => shown.has(id),
+    });
+    const steps = planAgentDraw(draw.effect, candidates);
+    if (steps.length === 0) return;
+    // A newer batch lands the rest of the previous one at once; the caller repaints after.
+    this.stopReveal();
+    this.revealing = new Set(steps.map((step) => step.id));
+    this.revealSteps = steps.toSorted((a, b) => a.endMs - b.endMs);
+    const startedAt = performance.now();
+    this.revealActive = true;
+    document.addEventListener("visibilitychange", this.onVisibilityChange);
+    if (this.overlayHost !== null && steps.some((step) => step.kind !== "appear")) {
+      const elements = new Map(
+        asEditorElements(candidates.filter((record) => this.revealing.has(record.id))).map(
+          (element) => [element.id, element],
+        ),
+      );
+      this.overlay = createAgentDrawOverlay({
+        host: this.overlayHost,
+        api,
+        steps,
+        elements,
+        startedAt,
+      });
+    }
+    this.scheduleReveal(startedAt);
+  }
+
+  private scheduleReveal(startedAt: number) {
+    const next = this.revealSteps[0];
+    if (next === undefined) {
+      this.stopReveal();
+      return;
+    }
+    // Every landing repaints the whole scene, so nearby steps land together. A finished
+    // drawing stays on the overlay until then.
+    const landAt = next.endMs + LAND_WINDOW_MS;
+    const wait = startedAt + landAt - performance.now();
+    this.revealTimer = window.setTimeout(
+      () => {
+        this.revealTimer = null;
+        const due = this.revealSteps.filter((step) => step.endMs <= landAt);
+        this.revealSteps = this.revealSteps.slice(due.length);
+        this.land(due.map((step) => step.id));
+        this.scheduleReveal(startedAt);
+      },
+      Math.max(0, wait),
+    );
+  }
+
+  private land(ids: ReadonlyArray<string>) {
+    if (ids.length === 0) return;
+    const revealing = new Set(this.revealing);
+    for (const id of ids) revealing.delete(id);
+    this.revealing = revealing;
+    this.showCanonical();
+    this.overlay?.remove(ids);
+  }
+
+  private readonly onVisibilityChange = () => {
+    if (document.visibilityState !== "hidden") return;
+    this.stopReveal();
+    this.showCanonical();
+  };
+
+  /** Ends the drawing effect; records it was holding land on the next repaint. */
+  private stopReveal() {
+    if (!this.revealActive) return;
+    this.revealActive = false;
+    if (this.revealTimer !== null) window.clearTimeout(this.revealTimer);
+    this.revealTimer = null;
+    this.revealSteps = [];
+    this.revealing = new Set();
+    this.overlay?.dispose();
+    this.overlay = null;
+    document.removeEventListener("visibilitychange", this.onVisibilityChange);
   }
 
   onChange(
@@ -289,7 +409,7 @@ export class BoardController {
         viewBackgroundColor: view.settings.viewBackgroundColor,
       },
       api.getSceneElementsIncludingDeleted(),
-      this.held,
+      this.revealing.size === 0 ? this.held : new Set([...this.held, ...this.revealing]),
     );
     const background = view.settings.viewBackgroundColor;
     // While our own color is saving, the stream's older color must not replace it.
@@ -395,6 +515,11 @@ export class BoardController {
     if (this.retryTimer !== null) window.clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.sending = true;
+    this.ownMutations.add(batch.mutationId);
+    for (const oldest of this.ownMutations) {
+      if (this.ownMutations.size <= OWN_MUTATIONS_KEPT) break;
+      this.ownMutations.delete(oldest);
+    }
     this.setSaveState("saving");
     void runAtomCommand(
       appAtomRegistry,

@@ -123,6 +123,12 @@ as a copy with fresh IDs. Keep retryable drafts visible as unsaved through recon
 panel close. A disconnect puts the board in read-only mode for new gestures until it has
 resynchronized. There is no automatic replay of a rejected stale edit.
 
+The optional agent drawing effect reuses that hold. A live delta from another writer during
+the thread's run keeps its new records out of the visible editor and lands them on a short
+schedule, optionally after an overlay traces each record's own SVG export. It is visual only:
+the mirror advances at once, nothing is written, and a snapshot (open, reconnect, import)
+never animates. Deltas carry no author, so a second person editing during a run also animates.
+
 Excalidraw's peer reconciler takes the higher version, then the lower nonce for equal
 versions, with exceptions for active elements that vary by release. It merges by ID, orders
 by fractional index, and can repair those indices. The hosted app also restores incoming
