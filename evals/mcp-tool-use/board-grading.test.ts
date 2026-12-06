@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
-import { gradeBoard } from "./board-grading.ts";
+import { boardApplyFixture, gradeBoard } from "./board-grading.ts";
 
 const expect = {
   shapes: ["Web", "API", "Database"],
@@ -41,4 +41,21 @@ it("passes one successful batch that links the right boxes", () => {
     "text is not a box",
   );
   assert.deepStrictEqual(gradeBoard(undefined, []), []);
+});
+
+it("requires a live drawing to build the connected diagram in multiple successful batches", () => {
+  const boxes = [box("w", "Web"), box("a", "API"), box("d", "Database")];
+  const arrows = [arrow("w", "a"), arrow("a", "d")];
+  const apply = (edits: ReadonlyArray<object>, failed = false) => ({
+    tool: "board_apply",
+    input: { edits },
+    failed,
+  });
+  const passesLive = (...calls: ReadonlyArray<ReturnType<typeof apply>>) =>
+    gradeBoard({ ...expect, live: true }, calls)[0]!.pass;
+  assert.deepStrictEqual(boardApplyFixture({ edits: boxes }, 1).ids, { w: "w", a: "a", d: "d" });
+  assert.isTrue(passesLive(apply(boxes), apply(arrows)));
+  assert.isFalse(passesLive(apply([...boxes, ...arrows])));
+  assert.isFalse(passesLive(apply([...boxes, ...arrows]), apply([])));
+  assert.isFalse(passesLive(apply(boxes), apply(arrows, true)));
 });

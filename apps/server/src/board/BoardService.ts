@@ -29,8 +29,10 @@ import {
   type BoardFileRef,
   type BoardGetFilesInput,
   type BoardHeader,
+  type BoardRevealEvent,
   type BoardSettings,
   type BoardSnapshot,
+  type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -64,22 +66,26 @@ export class BoardService extends Context.Service<
     /** The thread's board, or null when none was created. Never creates one. */
     readonly get: (threadId: ThreadId) => Effect.Effect<BoardSnapshot | null, BoardReadFailure>;
     /** Idempotent per owning thread. */
-    readonly create: (threadId: ThreadId) => Effect.Effect<BoardHeader, BoardReadFailure>;
+    readonly create: (
+      threadId: ThreadId,
+      revealRunId?: RunId,
+    ) => Effect.Effect<BoardHeader, BoardReadFailure>;
     readonly importScene: (input: {
       readonly threadId: ThreadId;
       readonly bytes: Uint8Array;
-      readonly reveal?: boolean;
+      readonly reveal?: true | RunId;
     }) => Effect.Effect<BoardHeader, BoardReadFailure | BoardImportError>;
     readonly importAttachment: (
-      input: Parameters<typeof readBoardAttachment>[0] & { readonly reveal?: boolean },
+      input: Parameters<typeof readBoardAttachment>[0] & { readonly reveal?: true | RunId },
     ) => Effect.Effect<BoardHeader, BoardReadFailure | BoardImportError>;
     readonly subscribeReveals: (
       threadId: ThreadId,
-    ) => Stream.Stream<{ boardId: BoardId }, BoardReadFailure>;
+    ) => Stream.Stream<BoardRevealEvent, BoardReadFailure>;
     /** `actor` scopes mutation receipts: the authenticated session or agent that sent the batch. */
     readonly apply: (input: {
       readonly actor: string;
       readonly batch: BoardEditBatch;
+      readonly revealRunId?: RunId | undefined;
     }) => Effect.Effect<BoardApplyResult, BoardApplyFailure>;
     readonly getFiles: (
       input: BoardGetFilesInput,
@@ -336,7 +342,7 @@ type BoardNotification = BoardStreamEvent | { readonly type: "resync"; readonly 
 interface BoardChannel {
   readonly lock: Semaphore.Semaphore;
   readonly events: PubSub.PubSub<BoardNotification>;
-  readonly reveals: PubSub.PubSub<{ readonly boardId: BoardId }>;
+  readonly reveals: PubSub.PubSub<BoardRevealEvent>;
   users: number;
 }
 
@@ -355,7 +361,7 @@ const make = Effect.gen(function* () {
           return existing;
         }
         const events = yield* PubSub.sliding<BoardNotification>(SUBSCRIBER_BUFFER);
-        const reveals = yield* PubSub.sliding<{ readonly boardId: BoardId }>(1);
+        const reveals = yield* PubSub.sliding<BoardRevealEvent>(1);
         const raced = channels.get(ownerKey);
         if (raced !== undefined) {
           raced.users += 1;
@@ -439,11 +445,12 @@ const make = Effect.gen(function* () {
 
   const create: BoardService["Service"]["create"] = Effect.fn("BoardService.create")(function* (
     threadId,
+    revealRunId,
   ) {
     yield* Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": threadId });
     const ownerKey = boardOwnerKey(threadId);
     const channel = yield* channelFor(ownerKey);
-    return yield* Semaphore.withPermit(
+    const board = yield* Semaphore.withPermit(
       channel.lock,
       Effect.gen(function* () {
         // Checked under the lock so a create cannot land after the thread's board cleanup.
@@ -485,6 +492,10 @@ const make = Effect.gen(function* () {
         return toHeader(row, threadId);
       }),
     );
+    if (revealRunId !== undefined) {
+      yield* PubSub.publish(channel.reveals, { boardId: board.boardId, runId: revealRunId });
+    }
+    return board;
   }, Effect.scoped);
 
   const deleteBoardRows = Effect.fn("BoardService.deleteBoardRows")(function* (boardId: string) {
@@ -572,7 +583,12 @@ const make = Effect.gen(function* () {
                 PubSub.publish(channel.events, { type: "resync", revision: row.revision }),
               ),
               Effect.andThen(
-                reveal ? PubSub.publish(channel.reveals, { boardId: board.boardId }) : Effect.void,
+                reveal
+                  ? PubSub.publish(channel.reveals, {
+                      boardId: board.boardId,
+                      ...(reveal === true ? {} : { runId: reveal }),
+                    })
+                  : Effect.void,
               ),
               Effect.uninterruptible,
             );
@@ -1015,6 +1031,7 @@ const make = Effect.gen(function* () {
   const apply: BoardService["Service"]["apply"] = Effect.fn("BoardService.apply")(function* ({
     actor,
     batch,
+    revealRunId,
   }) {
     yield* Effect.annotateCurrentSpan({
       "orchestration_v2.thread_id": batch.threadId,
@@ -1022,7 +1039,11 @@ const make = Effect.gen(function* () {
     });
     yield* requireThread(batch.threadId);
     const channel = yield* channelFor(boardOwnerKey(batch.threadId));
-    return yield* Semaphore.withPermit(channel.lock, commit(channel, actor, batch));
+    const result = yield* Semaphore.withPermit(channel.lock, commit(channel, actor, batch));
+    if (revealRunId !== undefined) {
+      yield* PubSub.publish(channel.reveals, { boardId: batch.boardId, runId: revealRunId });
+    }
+    return result;
   }, Effect.scoped);
 
   const getFiles: BoardService["Service"]["getFiles"] = Effect.fn("BoardService.getFiles")(

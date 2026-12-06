@@ -176,8 +176,10 @@ const make = Effect.gen(function* () {
     board_create: McpToolAccess.actsAsCaller(() =>
       Effect.gen(function* () {
         const thread = yield* callerThread();
-        yield* refusePlanMode();
-        const board = yield* boards.create(thread.threadId).pipe(Effect.mapError(toFailure));
+        const caller = yield* refusePlanMode();
+        const board = yield* boards
+          .create(thread.threadId, caller?.activeRunId ?? undefined)
+          .pipe(Effect.mapError(toFailure));
         return { boardId: board.boardId, revision: board.revision };
       }),
     ),
@@ -189,6 +191,7 @@ const make = Effect.gen(function* () {
           return yield* invalid("Pass exactly one of attachment or path.");
         }
         const threadId = thread.threadId;
+        const reveal = caller?.activeRunId ?? true;
         const board = yield* Effect.gen(function* () {
           if (attachment !== undefined) {
             return yield* boards.importAttachment({
@@ -196,7 +199,7 @@ const make = Effect.gen(function* () {
               attachmentsDir: config.attachmentsDir,
               selector: attachment,
               byName: true,
-              reveal: true,
+              reveal,
             });
           }
           if (!caller || path === undefined) return yield* invalid("This thread has no workspace.");
@@ -209,7 +212,7 @@ const make = Effect.gen(function* () {
           if (!workspace)
             return yield* invalid("This thread has no workspace. Attach the file instead.");
           const bytes = yield* readWorkspaceBoard(workspace, path);
-          return yield* boards.importScene({ threadId, bytes, reveal: true });
+          return yield* boards.importScene({ threadId, bytes, reveal });
         }).pipe(
           Effect.mapError((error) =>
             error._tag === "OrchestratorMcpFailure"
@@ -256,11 +259,12 @@ const make = Effect.gen(function* () {
           return yield* boardEditConflict(compiled.dependents);
         }
         // The mode may have changed while this edit compiled.
-        yield* refusePlanMode();
+        const caller = yield* refusePlanMode();
         const result = yield* boards
           .apply({
             // Receipts belong to this provider session in this thread.
             actor: `mcp:${thread.threadId}:${thread.providerSessionId}`,
+            revealRunId: caller?.activeRunId ?? undefined,
             batch: {
               threadId: thread.threadId,
               boardId: snapshot.board.boardId,

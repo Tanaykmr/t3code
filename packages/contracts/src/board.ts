@@ -1,6 +1,12 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  IsoDateTime,
+  NonNegativeInt,
+  RunId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 /**
  * A thread's Excalidraw board. Elements are native Excalidraw element JSON; the server reads only
@@ -192,7 +198,8 @@ export const BoardImportAttachmentInput = Schema.Struct({
   threadId: ThreadId,
   attachmentId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
 });
-export const BoardRevealEvent = Schema.Struct({ boardId: BoardId });
+export const BoardRevealEvent = Schema.Struct({ boardId: BoardId, runId: Schema.optional(RunId) });
+export type BoardRevealEvent = typeof BoardRevealEvent.Type;
 export const BoardSubscribeInput = Schema.Struct({ threadId: ThreadId });
 export type BoardSubscribeInput = typeof BoardSubscribeInput.Type;
 export const BoardGetFilesInput = Schema.Struct({

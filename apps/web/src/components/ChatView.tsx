@@ -1112,7 +1112,7 @@ export default function ChatView(props: ChatViewProps) {
     return labels;
   })();
   const activeThreadRef = useActiveThreadRef(activeThread);
-  useAgentBoardReveal(activeThreadRef);
+  useAgentBoardReveal(embedded ? null : activeThreadRef, activeRuntime?.activeRunId ?? null);
   const activeBot = useBotForThread(activeThreadRef);
   const isRoomSeat = useIsRoomSeat(activeThreadRef);
   const archivedBot =
