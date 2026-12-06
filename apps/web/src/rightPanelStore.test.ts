@@ -20,6 +20,33 @@ import {
 const refA = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-A"));
 const refB = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-B"));
 
+it("offers an agent board once per turn and honors a close before the first edit", () => {
+  const store = useRightPanelStore.getState();
+  const first = RunId.make("drawing-first");
+  const second = RunId.make("drawing-second");
+  const third = RunId.make("drawing-third");
+  const offer = (turnId: RunId, ref = refA) =>
+    store.openProactive(
+      ref,
+      { id: "excalidraw", kind: "excalidraw", turnId },
+      store.getUserActionRevision(ref),
+      true,
+    );
+  expect(offer(first)).toBe(true);
+  expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe(
+    "excalidraw",
+  );
+  store.closeSurface(refA, "excalidraw");
+  expect(useClosedViewStore.getState().entries).toMatchObject([
+    { surface: { kind: "excalidraw" } },
+  ]);
+  expect(offer(first)).toBe(false);
+  expect(offer(first, refB)).toBe(true);
+  store.dismissAgentBoard(refA, second);
+  expect(offer(second)).toBe(false);
+  expect(offer(third)).toBe(true);
+});
+
 beforeEach(() => {
   useClosedViewStore.setState({ entries: [] });
   useRightPanelStore.setState({

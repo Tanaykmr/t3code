@@ -1,10 +1,12 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   AuthOrchestrationOperateScope,
-  type BoardId,
+  type BoardRevealEvent,
+  type RunId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import { useRightPanelStore } from "./rightPanelStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
@@ -24,27 +26,53 @@ export function openThreadBoard(threadRef: ScopedThreadRef): void {
   );
 }
 
-export function useAgentBoardReveal(threadRef: ScopedThreadRef | null): void {
+export function useAgentBoardReveal(
+  threadRef: ScopedThreadRef | null,
+  activeRunId: RunId | null,
+): void {
   const environmentId = threadRef?.environmentId;
   const threadId = threadRef?.threadId;
+  const runningTurn = useEffectEvent(() => activeRunId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follows live board reveal requests for the viewed thread.
   useEffect(() => {
     if (!environmentId || !threadId) return;
     const ref: ScopedThreadRef = { environmentId, threadId };
-    let revealed: BoardId | undefined;
-    return appAtomRegistry.subscribe(
+    const key = scopedThreadKey(ref);
+    let revealed: BoardRevealEvent | undefined;
+    const stopReveals = appAtomRegistry.subscribe(
       boardEnvironment.reveals({ environmentId, input: { threadId } }),
       (event) => {
-        if (event._tag !== "Success" || event.value.boardId === revealed) return;
-        revealed = event.value.boardId;
+        if (
+          event._tag !== "Success" ||
+          (event.value.boardId === revealed?.boardId && event.value.runId === revealed.runId)
+        )
+          return;
+        revealed = event.value;
         const panels = useRightPanelStore.getState();
         panels.openProactive(
           ref,
-          { id: "excalidraw", kind: "excalidraw" },
+          { id: "excalidraw", kind: "excalidraw", turnId: event.value.runId },
           panels.getUserActionRevision(ref),
           true,
         );
       },
     );
+    const stopCloses = useRightPanelStore.subscribe((next, previous) => {
+      if (next.userActionRevisionByThreadKey[key] === previous.userActionRevisionByThreadKey[key])
+        return;
+      const turnId = runningTurn();
+      if (turnId === null) return;
+      const before = previous.byThreadKey[key];
+      const after = next.byThreadKey[key];
+      const removed =
+        before?.surfaces.some((surface) => surface.kind === "excalidraw") &&
+        !after?.surfaces.some((surface) => surface.kind === "excalidraw");
+      const hidden = before?.activeSurfaceId === "excalidraw" && before.isOpen && !after?.isOpen;
+      if (removed || hidden) next.dismissAgentBoard(ref, turnId);
+    });
+    return () => {
+      stopCloses();
+      stopReveals();
+    };
   }, [environmentId, threadId]);
 }

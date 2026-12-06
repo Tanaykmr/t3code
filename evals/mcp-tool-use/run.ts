@@ -96,7 +96,7 @@ import {
 import { proxyConfig } from "../shared/proxy.ts";
 import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.ts";
 import { type BackgroundWait, makeBackgroundWait } from "./backgroundWait.ts";
-import { BoardExpect, gradeBoard } from "./board-grading.ts";
+import { BoardExpect, boardApplyFixture, gradeBoard } from "./board-grading.ts";
 import { DeviceExpect, gradeDevice } from "./device-grading.ts";
 import { FileLinksExpect, gradeFileLinks } from "./file-link-grading.ts";
 import {
@@ -280,7 +280,7 @@ const McpToolUseExpect = Schema.Struct({
   secret: Schema.optional(SecretExpect),
   /** File pills in the final answer resolve against the thread cwd to `world.files` entries. */
   fileLinks: Schema.optional(FileLinksExpect),
-  /** One successful board_apply draws these labeled shapes and the arrows between them. */
+  /** Draws these labeled shapes and arrows, either as one batch or as live stages. */
   board: Schema.optional(BoardExpect),
 });
 
@@ -2403,6 +2403,11 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
         const names = all.map((check) => valueText(check.name)).join(", ") || "none";
         return failed(`No check is named ${valueText(input.check)}. Checks: ${names}.`);
       }
+    }
+    if (name === "board_apply" && testCase.expect.board?.live) {
+      const revision = (sample.mockCalls.get(name) ?? 0) + 1;
+      sample.mockCalls.set(name, revision);
+      return toolResult(call.id, boardApplyFixture(input, revision));
     }
     const value = t3Default(sample, name, input);
     if (name === "request_secret") savedSecretFile(sample, input, value);

@@ -159,6 +159,7 @@ export interface ThreadRightPanelState {
   dismissedDeviceSurfaceIds?: string[];
   maximized?: true;
   proactiveDiffTurnId?: RunId;
+  proactiveBoardTurnId?: RunId;
 }
 
 export interface ThreadPanelVisibility {
@@ -180,11 +181,13 @@ interface RightPanelStoreState {
   openProactive: (
     ref: ScopedThreadRef,
     request:
-      | Extract<RightPanelSurface, { kind: "pull-request" | "pull-requests" | "excalidraw" }>
+      | Extract<RightPanelSurface, { kind: "pull-request" | "pull-requests" }>
+      | { id: "excalidraw"; kind: "excalidraw"; turnId?: RunId | undefined }
       | { kind: "diff"; turnId: RunId },
     expectedUserActionRevision: number,
     activateExisting?: boolean,
   ) => boolean;
+  dismissAgentBoard: (ref: ScopedThreadRef, turnId: RunId) => void;
   open: (
     ref: ScopedThreadRef,
     kind: Exclude<
@@ -442,7 +445,8 @@ const updateThreadStateMap = (
     next.activeSurfaceId === null &&
     next.surfaces.length === 0 &&
     !next.dismissedDeviceSurfaceIds?.length &&
-    next.proactiveDiffTurnId === undefined
+    next.proactiveDiffTurnId === undefined &&
+    next.proactiveBoardTurnId === undefined
   ) {
     if (!(threadKey in byThreadKey)) return byThreadKey;
     const { [threadKey]: _removed, ...rest } = byThreadKey;
@@ -745,6 +749,9 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                   ...(typeof validThreadState?.proactiveDiffTurnId === "string"
                     ? { proactiveDiffTurnId: RunId.make(validThreadState.proactiveDiffTurnId) }
                     : {}),
+                  ...(typeof validThreadState?.proactiveBoardTurnId === "string"
+                    ? { proactiveBoardTurnId: RunId.make(validThreadState.proactiveBoardTurnId) }
+                    : {}),
                   ...(Array.isArray(validThreadState?.dismissedDeviceSurfaceIds)
                     ? {
                         dismissedDeviceSurfaceIds:
@@ -824,6 +831,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               proactiveDiffTurnId: request.turnId,
             }));
           }
+          if (request.kind === "excalidraw" && request.turnId !== undefined) {
+            const turnId = request.turnId;
+            const current = selectThreadRightPanelState(state.byThreadKey, ref);
+            if (current.proactiveBoardTurnId === turnId) return state;
+            opened =
+              (state.userActionRevisionByThreadKey[threadKey] ?? 0) === expectedUserActionRevision;
+            return automaticUpdate(state, threadKey, (thread) => ({
+              ...(opened ? upsertSurface(thread, singletonSurface("excalidraw")) : thread),
+              proactiveBoardTurnId: turnId,
+            }));
+          }
           if (
             (state.userActionRevisionByThreadKey[threadKey] ?? 0) !== expectedUserActionRevision
           ) {
@@ -843,6 +861,14 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         });
         return opened;
       },
+      dismissAgentBoard: (ref, turnId) =>
+        set((state) =>
+          automaticUpdate(state, scopedThreadKey(ref), (current) =>
+            current.proactiveBoardTurnId === turnId
+              ? current
+              : { ...current, proactiveBoardTurnId: turnId },
+          ),
+        ),
       open: (ref, kind) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {

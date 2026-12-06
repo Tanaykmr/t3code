@@ -38,6 +38,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     <RightPanelSheet
       animationDurationMs={sheetAnimationDurationMs}
       open={tabs.open === true}
+      keepChatFocus={tabs.activeSurfaceId === "excalidraw"}
       onClose={onCloseSheet}
     >
       <RightPanelTabs

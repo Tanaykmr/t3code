@@ -159,7 +159,7 @@ const BoardGetTool = Tool.make("board_get", {
 
 const BoardCreateTool = Tool.make("board_create", {
   description:
-    "Get or create this thread's Excalidraw board before the first board_apply. To open a .excalidraw file use board_import instead.",
+    "Get or create this thread's Excalidraw board before the first board_apply. The board opens beside the chat on web and desktop. To open a .excalidraw file use board_import instead.",
   success: BoardCreateResult,
   ...shared,
 })
@@ -172,7 +172,7 @@ const BoardCreateTool = Tool.make("board_create", {
 
 const BoardApplyTool = Tool.make("board_apply", {
   description:
-    "Edit this thread's Excalidraw board in one all-or-nothing batch. create: rectangle, diamond, ellipse (x, y, width, height, label?); text (x, y, text); arrow or line from x, y to x+width, y+height, or an arrow from start to end element, attached to both. patch: move, resize, recolor, relabel. delete: also removes its label. patch and delete need expected and the revision it came from. Colors are hex. Returns real ids for your names and new tokens. On conflict nothing is saved: board_get, then retry.",
+    "Edit this thread's Excalidraw board in one all-or-nothing batch. To draw live or on the side, send several meaningful batches, e.g. labeled shapes first, then arrows using returned IDs. create: rectangle, diamond, ellipse (x, y, width, height, label?); text (x, y, text); arrow or line from x, y to x+width, y+height, or an arrow from start to end element, attached to both. patch: move, resize, recolor, relabel. delete: also removes its label. patch and delete need expected and the revision it came from. Colors are hex. Returns real ids for your names and new tokens. On conflict nothing is saved: board_get, then retry.",
   parameters: Schema.Struct({
     revision: Schema.optional(NonNegativeInt),
     edits: Schema.Array(BoardApplyEdit).check(
