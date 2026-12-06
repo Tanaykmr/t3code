@@ -73,6 +73,12 @@ const UsageEnvelope = Schema.Struct({
   since: Schema.String,
   until: Schema.String,
 });
+const CommandEnvelope = Schema.Struct({
+  exitCode: Schema.optional(Schema.NullOr(Schema.Number)),
+  timedOut: Schema.optional(Schema.Boolean),
+  stdout: Schema.optional(Schema.String),
+});
+const HostEnvelope = Schema.Struct({ url: Schema.String });
 const ErrorEnvelope = Schema.Struct({ code: Schema.optional(Schema.String) });
 
 const toSandbox = (body: typeof SandboxBody.Type): BoatSandbox => ({
@@ -312,21 +318,58 @@ const make = Effect.gen(function* () {
         Effect.flatMap(decode(UsageEnvelope)),
       );
     }),
+    exec: Effect.fn("BoatHttpApi.exec")(function* (key, sandboxId, command) {
+      const id = yield* checked(SANDBOX_ID, sandboxId);
+      const result = yield* send(
+        key,
+        HttpClientRequest.post(`/sandboxes/${id}/commands`).pipe(
+          HttpClientRequest.bodyJsonUnsafe({
+            command: command.command,
+            user: command.user,
+            timeoutSeconds: command.timeoutSeconds,
+            ...(command.stdin === undefined ? {} : { stdin: command.stdin }),
+            ...(command.env === undefined ? {} : { env: command.env }),
+          }),
+        ),
+      ).pipe(Effect.flatMap(decode(CommandEnvelope)));
+      return {
+        exitCode: result.exitCode ?? null,
+        timedOut: result.timedOut ?? false,
+        stdout: result.stdout ?? "",
+      };
+    }),
+    host: Effect.fn("BoatHttpApi.host")(function* (key, sandboxId, port) {
+      const id = yield* checked(SANDBOX_ID, sandboxId);
+      const { url } = yield* send(
+        key,
+        HttpClientRequest.post(`/sandboxes/${id}/host`).pipe(
+          HttpClientRequest.bodyJsonUnsafe({
+            port,
+            public: true,
+            localhost: true,
+            title: "T3 Code",
+          }),
+        ),
+      ).pipe(Effect.flatMap(decode(HostEnvelope)));
+      return url;
+    }),
   });
 });
 
 export const layer = Layer.effect(BoatApi, make);
 
 /**
- * Guest installation needs a pinned trusted T3 artifact and a sealed pairing channel, which are
- * proven against a live Boat (docs/architecture/boat.md, Stage 2). Until then every bootstrap
- * fails safely, and the lifecycle asks Boat to stop the machine.
+ * A build without a pinned guest release (BoatGuestRelease.ts) cannot install T3 on a machine, so
+ * Create and Resume are refused and any bootstrap fails safely.
  */
 export const layerBootstrapUnavailable = Layer.succeed(
   BoatGuestBootstrap,
   BoatGuestBootstrap.of({
     available: false,
     ensure: Effect.fn("BoatGuestBootstrap.unavailable")(function* () {
+      return yield* new BoatBootstrapError({ reason: "unavailable" });
+    }),
+    pair: Effect.fn("BoatGuestBootstrap.unavailablePair")(function* () {
       return yield* new BoatBootstrapError({ reason: "unavailable" });
     }),
   }),

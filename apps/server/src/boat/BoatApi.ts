@@ -85,6 +85,22 @@ export interface BoatCreateRequest {
 
 export type BoatKey = Redacted.Redacted<string>;
 
+/** A fixed command; Boat keeps `command` and its output, never `stdin` or `env`. */
+export interface BoatCommand {
+  readonly command: string;
+  readonly user: string;
+  readonly timeoutSeconds: number;
+  readonly stdin?: string;
+  readonly env?: Readonly<Record<string, string>>;
+}
+
+export interface BoatCommandResult {
+  readonly exitCode: number | null;
+  readonly timedOut: boolean;
+  /** Parsed by the caller only; never logged. */
+  readonly stdout: string;
+}
+
 export class BoatApi extends Context.Service<
   BoatApi,
   {
@@ -99,7 +115,6 @@ export class BoatApi extends Context.Service<
       key: BoatKey,
       labels: Readonly<Record<string, string>>,
     ) => Effect.Effect<ReadonlyArray<BoatSandbox>, BoatApiError>;
-    /** Graceful stop; Boat coalesces repeats. */
     /** Graceful stop; Boat coalesces repeats. Returns Boat's stop operation ID when it gives one. */
     readonly stop: (key: BoatKey, sandboxId: string) => Effect.Effect<string | null, BoatApiError>;
     readonly resume: (
@@ -116,13 +131,34 @@ export class BoatApi extends Context.Service<
       sandboxId: string,
     ) => Effect.Effect<boolean, BoatApiError>;
     readonly usage: (key: BoatKey, sandboxId: string) => Effect.Effect<BoatUsage, BoatApiError>;
+    /** Never retried: a lost reply may mean the command ran. */
+    readonly exec: (
+      key: BoatKey,
+      sandboxId: string,
+      command: BoatCommand,
+    ) => Effect.Effect<BoatCommandResult, BoatApiError>;
+    /** Publishes a localhost-only port without a token and returns Boat's URL for it. */
+    readonly host: (
+      key: BoatKey,
+      sandboxId: string,
+      port: number,
+    ) => Effect.Effect<string, BoatApiError>;
   }
 >()("t3/boat/BoatApi") {}
 
 export class BoatBootstrapError extends Schema.TaggedError<BoatBootstrapError>()(
   "BoatBootstrapError",
-  { reason: Schema.Literals(["unavailable", "identity-mismatch", "failed"]) },
+  {
+    reason: Schema.Literals(["unavailable", "identity-mismatch", "failed"]),
+    /** A fixed step code from the guest or controller, such as `checksum`; never command output. */
+    step: Schema.optional(Schema.String),
+  },
 ) {}
+
+export interface BoatPairingCredential {
+  readonly credential: string;
+  readonly expiresAt: string;
+}
 
 export interface BoatGuest {
   readonly environmentId: EnvironmentId;
@@ -143,6 +179,11 @@ export class BoatGuestBootstrap extends Context.Service<
       readonly sandboxId: string;
       readonly expected: EnvironmentId | null;
     }) => Effect.Effect<BoatGuest, BoatBootstrapError | BoatApiError>;
+    /** Mints a short-lived one-time credential on the guest, sealed until it reaches the controller. */
+    readonly pair: (input: {
+      readonly key: BoatKey;
+      readonly sandboxId: string;
+    }) => Effect.Effect<BoatPairingCredential, BoatBootstrapError | BoatApiError>;
   }
 >()("t3/boat/BoatApi/BoatGuestBootstrap") {}
 

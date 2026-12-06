@@ -26,6 +26,8 @@ export interface BoatRow {
   readonly staleReason: "controller-offline" | "provider" | null;
   /** This device already has a saved connection to the guest. */
   readonly paired: boolean;
+  /** The guest is up and this device may ask its controller for a pairing credential. */
+  readonly connectable: boolean;
   readonly cost: BoatCost | null;
 }
 
@@ -133,6 +135,9 @@ export function boatRows(input: {
             server.observedPower === "missing"
           ? "provider"
           : null;
+      const paired =
+        server.guestEnvironmentId !== null &&
+        input.pairedEnvironmentIds.has(server.guestEnvironmentId);
       return {
         key: `${environmentId}:${server.managedId}`,
         controllerEnvironmentId: environmentId,
@@ -142,9 +147,14 @@ export function boatRows(input: {
           connected && input.canManage(environmentId) ? actionsFor(server, snapshot) : new Set(),
         stale: staleReason !== null,
         staleReason,
-        paired:
+        paired,
+        connectable:
+          connected &&
+          input.canManage(environmentId) &&
+          !paired &&
+          server.lifecycle === "running" &&
           server.guestEnvironmentId !== null &&
-          input.pairedEnvironmentIds.has(server.guestEnvironmentId),
+          server.origin !== null,
         cost: boatCost(server, snapshot.rates, input.nowMs, staleReason !== null),
       };
     }),
@@ -324,3 +334,28 @@ export function createBoatCreateJournal(
 }
 
 export const BOAT_TTL_CHOICES_SECONDS = [3600, 2 * 3600, 4 * 3600, 8 * 3600] as const;
+
+/**
+ * Machines this device created while it stays open. Each is connected once, as soon as its row
+ * becomes connectable; anything else uses the row's Connect action. Nothing is persisted.
+ */
+export function createBoatAutoConnect() {
+  const wanted = new Set<string>();
+  return {
+    request(receipt: Pick<BoatOperationReceipt, "managedId">, controller: EnvironmentId) {
+      wanted.add(`${controller}:${receipt.managedId}`);
+    },
+    /** Rows to connect now; each is handed out once, and settled or failed rows are dropped. */
+    take(rows: ReadonlyArray<BoatRow>): ReadonlyArray<BoatRow> {
+      const ready: Array<BoatRow> = [];
+      for (const row of rows) {
+        if (!wanted.has(row.key)) continue;
+        if (row.connectable) ready.push(row);
+        if (row.connectable || row.paired || row.server.lifecycle !== "provisioning") {
+          wanted.delete(row.key);
+        }
+      }
+      return ready;
+    },
+  };
+}

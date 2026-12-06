@@ -5,14 +5,17 @@ import {
   AuthStandardClientScopes,
 } from "@t3tools/contracts";
 import * as Console from "effect/Console";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import { Argument, Command, Flag, GlobalFlag } from "effect/cli";
+import * as CliError from "effect/cli/CliError";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { SealedEnvelope, SealedPairingCredential, sealTo } from "../boat/BoatPairingSeal.ts";
 
 import {
   formatConnectDeviceList,
@@ -100,6 +103,38 @@ const tokenOnlyFlag = Flag.Boolean("token-only").pipe(
   Flag.withDefault(false),
 );
 
+const sealToFlag = Flag.String("seal-to").pipe(
+  Flag.withDescription(
+    "Print only the credential sealed to this raw X25519 public key (base64url), never plaintext.",
+  ),
+  Flag.optional,
+);
+
+const encodeSealedPairingCredential = Schema.encodeEffect(
+  Schema.fromJsonString(SealedPairingCredential),
+);
+const encodeSealedEnvelope = Schema.encodeEffect(Schema.fromJsonString(SealedEnvelope));
+
+const sealPairingCredential = Effect.fn("auth.sealPairingCredential")(function* (
+  recipientPublicKey: string,
+  issued: EnvironmentAuth.IssuedPairingLink,
+) {
+  const payload: SealedPairingCredential = {
+    id: issued.id,
+    credential: issued.credential,
+    expiresAt: DateTime.formatIso(issued.expiresAt),
+  };
+  const plaintext = yield* encodeSealedPairingCredential(payload).pipe(Effect.orDie);
+  return yield* Effect.try({
+    try: () => sealTo(recipientPublicKey, Buffer.from(plaintext)),
+    catch: () =>
+      new CliError.UserError({
+        cause: "seal-to",
+        userMessage: "--seal-to must be a raw X25519 public key in base64url.",
+      }),
+  });
+});
+
 const pairingCreateCommand = Command.make("create", {
   ...authLocationFlags,
   scopes: authScopesFlag(AuthStandardClientScopes),
@@ -107,6 +142,7 @@ const pairingCreateCommand = Command.make("create", {
   label: labelFlag,
   baseUrl: baseUrlFlag,
   json: jsonFlag,
+  sealTo: sealToFlag,
 }).pipe(
   Command.withDescription("Issue a new client pairing token."),
   Command.withHandler((flags) =>
@@ -120,6 +156,11 @@ const pairingCreateCommand = Command.make("create", {
             ...(Option.isSome(flags.ttl) ? { ttl: flags.ttl.value } : {}),
             ...(Option.isSome(flags.label) ? { label: flags.label.value } : {}),
           });
+          if (Option.isSome(flags.sealTo)) {
+            const envelope = yield* sealPairingCredential(flags.sealTo.value, issued);
+            yield* Console.log(yield* encodeSealedEnvelope(envelope).pipe(Effect.orDie));
+            return;
+          }
           const output = formatIssuedPairingCredential(issued, {
             json: flags.json,
             ...(Option.isSome(flags.baseUrl) ? { baseUrl: flags.baseUrl.value.href } : {}),
@@ -127,7 +168,7 @@ const pairingCreateCommand = Command.make("create", {
           yield* Console.log(output);
         }),
       {
-        quietLogs: flags.json,
+        quietLogs: flags.json || Option.isSome(flags.sealTo),
       },
     ),
   ),

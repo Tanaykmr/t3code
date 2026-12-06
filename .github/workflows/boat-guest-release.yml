@@ -1,0 +1,94 @@
+# Publishes the exact Linux server archive Boat guests install (docs/operations/boat-guest-release.md).
+# Push a tag such as talos-guest-v0.1.12-talos.1; then pin the printed SHA-256 in
+# apps/server/src/boat/BoatGuestRelease.ts.
+name: Boat guest release
+
+on:
+  push:
+    tags:
+      - "talos-guest-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux x64 guest archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      # The orphaned gitlinks under .repos break checkout's submodule cleanup.
+      - name: Checkout
+        shell: bash
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git -c checkout.workers=0 checkout --detach FETCH_HEAD
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#talos-guest-v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.]+$ ]]; then
+            echo "::error::Tag must look like talos-guest-v0.1.12-talos.1" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/scripts...
+
+      - name: Stamp the version
+        run: node scripts/update-release-package-versions.ts "${{ steps.version.outputs.version }}"
+
+      - name: Build server bundle
+        run: vp run --filter t3 build
+
+      - name: Build resource monitor
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml
+          mkdir -p "$RUNNER_TEMP/resource-monitor/linux-x64"
+          cp native/resource-monitor/target/release/t3-resource-monitor "$RUNNER_TEMP/resource-monitor/linux-x64/"
+
+      - name: Install patchelf
+        run: command -v patchelf || { sudo apt-get update && sudo apt-get install -y patchelf; }
+
+      - name: Build CLI single-executable
+        run: node apps/server/scripts/cli.ts build-exe --verbose
+
+      - name: Build archive
+        run: >-
+          node scripts/build-cli-archive.ts --platform linux --arch x64
+          --version "${{ steps.version.outputs.version }}"
+          --resource-monitor-dir "$RUNNER_TEMP/resource-monitor"
+          --output-dir release-cli
+
+      - name: Smoke-test archive
+        run: node scripts/smoke-cli-archive.ts --archive release-cli/*.tar.gz --expect-version "${{ steps.version.outputs.version }}"
+
+      - name: Publish prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release-cli
+          sha256sum t3-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" t3-*.tar.gz SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --prerelease --verify-tag \
+            --title "Boat guest $GITHUB_REF_NAME" \
+            --notes "Linux x64 server archive for Boat guests, built from $GITHUB_SHA. Pin it in apps/server/src/boat/BoatGuestRelease.ts with: $(cat SHA256SUMS)"

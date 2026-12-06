@@ -7,6 +7,7 @@ import {
   type BoatRow,
   type BoatTone,
   boatRows,
+  createBoatAutoConnect,
 } from "@t3tools/client-runtime/boat";
 import {
   isAtomCommandInterrupted,
@@ -23,10 +24,11 @@ import {
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react";
-import { PlayIcon, SquareIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { PlayIcon, PlugIcon, SquareIcon, Trash2Icon } from "lucide-react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
+import { connectPairing } from "../../connection/onboarding";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn, randomUUID } from "../../lib/utils";
 import { boatCreateJournal, subscribeBoatCreateJournal } from "../../state/boatCreateJournal";
@@ -138,6 +140,45 @@ type RenderSavedGuest = (
   content: { readonly label: string; readonly status: ReactNode; readonly actions: ReactNode },
 ) => ReactNode;
 
+/** Machines created from this tab; each connects once when it comes up. */
+const boatAutoConnect = createBoatAutoConnect();
+
+/** Asks the controller for a one-time credential and redeems it directly with the guest. */
+function useBoatConnect() {
+  const gt = useGT();
+  const pair = useAtomCommand(serverEnvironment.pairBoat, {
+    label: "boat pair",
+    reportFailure: false,
+  });
+  const connect = useAtomCommand(connectPairing, { reportFailure: false });
+  return async (row: BoatRow) => {
+    const failed = (result: Parameters<typeof squashAtomCommandFailure>[0]) => {
+      if (isAtomCommandInterrupted(result)) return;
+      toastManager.add({
+        type: "error",
+        title: gt("Could not connect to {name}", { name: row.server.displayName }),
+        description: String(squashAtomCommandFailure(result)),
+      });
+    };
+    const paired = await pair({
+      environmentId: row.controllerEnvironmentId,
+      input: { managedId: row.server.managedId },
+    });
+    if (paired._tag === "Failure") return failed(paired);
+    const connected = await connect({
+      host: paired.value.origin,
+      pairingCode: paired.value.credential,
+      expectedEnvironmentId: paired.value.environmentId,
+    });
+    if (connected._tag === "Failure") return failed(connected);
+    toastManager.add({
+      type: "success",
+      title: gt("Connected to {name}", { name: row.server.displayName }),
+      description: gt("Start threads on it from the environment picker."),
+    });
+  };
+}
+
 function BoatRowView({
   row,
   nowMs,
@@ -149,7 +190,8 @@ function BoatRowView({
 }) {
   const gt = useGT();
   const labels = useBoatLabels();
-  const [busy, setBusy] = useState<BoatAction | null>(null);
+  const [busy, setBusy] = useState<BoatAction | "connect" | null>(null);
+  const connectGuest = useBoatConnect();
   const stop = useAtomCommand(serverEnvironment.stopBoat, { label: "boat stop" });
   const resume = useAtomCommand(serverEnvironment.resumeBoat, { label: "boat resume" });
   const remove = useAtomCommand(serverEnvironment.deleteBoat, { label: "boat delete" });
@@ -266,7 +308,23 @@ function BoatRowView({
       ) : null}
     </span>
   );
-  const actions = (["resume", "stop", "delete", "forget"] as const)
+  const connectAction = row.connectable ? (
+    <Button
+      key="connect"
+      size="xs"
+      variant="ghost-muted"
+      disabled={busy !== null}
+      onClick={async () => {
+        setBusy("connect");
+        await connectGuest(row);
+        setBusy(null);
+      }}
+    >
+      {busy === "connect" ? <Spinner size="sm" /> : <PlugIcon aria-hidden className="size-3" />}
+      <span>{gt("Connect")}</span>
+    </Button>
+  ) : null;
+  const lifecycleActions = (["resume", "stop", "delete", "forget"] as const)
     .filter((action) => row.actions.has(action))
     .map((action) => {
       const Icon = action === "stop" ? SquareIcon : action === "resume" ? PlayIcon : Trash2Icon;
@@ -283,6 +341,7 @@ function BoatRowView({
         </Button>
       );
     });
+  const actions = [connectAction, ...lifecycleActions];
   const savedGuest =
     server.guestEnvironmentId === null
       ? null
@@ -497,9 +556,9 @@ export function BoatEnvironmentsSettings({
   readonly renderSavedGuest: RenderSavedGuest;
 }) {
   const gt = useGT();
+  const connectGuest = useBoatConnect();
   // The tick is a UTC minute without a zone suffix.
   const nowMs = Date.parse(`${useNowMinute()}:00.000Z`);
-  if (controllers.length === 0) return null;
   const paired = new Set<EnvironmentId>(environments.map((entry) => entry.environmentId));
   const rows = boatRows({
     controllers: controllers.map((entry) => ({
@@ -512,6 +571,11 @@ export function BoatEnvironmentsSettings({
     canManage: (environmentId) => manageable.has(environmentId),
     nowMs,
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pairs this device with a guest it created as soon as the controller reports it running
+  useEffect(() => {
+    for (const row of boatAutoConnect.take(rows)) void connectGuest(row);
+  }, [rows, connectGuest]);
+  if (controllers.length === 0) return null;
   return (
     <SettingsSection id="boat-environments" title={gt("Boat machines")}>
       {controllers.map(({ environment, snapshot }) => (
@@ -650,6 +714,7 @@ export function BoatCreateForm({ onCreated }: { readonly onCreated: () => void }
       }
       return;
     }
+    boatAutoConnect.request(outcome.receipt, request.environmentId);
     toastManager.add({
       type: "success",
       title: gt("Creating {name}", { name: name.trim() }),

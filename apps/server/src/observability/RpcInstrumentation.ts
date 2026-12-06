@@ -123,6 +123,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.boatDelete]: "boat",
   [WS_METHODS.boatForget]: "boat",
   [WS_METHODS.boatSetApiKey]: "boat",
+  [WS_METHODS.boatPair]: "boat",
   [WS_METHODS.botsSubscribe]: "bots",
   [WS_METHODS.botsCreate]: "bots",
   [WS_METHODS.botsUpdate]: "bots",

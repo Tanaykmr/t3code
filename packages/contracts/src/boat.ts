@@ -199,6 +199,18 @@ export const BoatSetApiKeyInput = Schema.Struct({
 export type BoatSetApiKeyInput = typeof BoatSetApiKeyInput.Type;
 
 export const BoatSetApiKeyResult = Schema.Struct({ status: BoatAccountStatus });
+
+export const BoatPairInput = Schema.Struct({ managedId: BoatManagedId });
+export type BoatPairInput = typeof BoatPairInput.Type;
+
+/** Returned only to the requesting session; redeem it with the guest, then discard it. */
+export const BoatPairResult = Schema.Struct({
+  environmentId: EnvironmentId,
+  origin: TrimmedNonEmptyString,
+  credential: TrimmedNonEmptyString,
+  expiresAt: IsoDateTime,
+});
+export type BoatPairResult = typeof BoatPairResult.Type;
 export type BoatSetApiKeyResult = typeof BoatSetApiKeyResult.Type;
 
 export const BoatErrorCode = Schema.Literals([
@@ -213,6 +225,8 @@ export const BoatErrorCode = Schema.Literals([
   "persistence",
   /** The key write arrived over plain HTTP from another machine. */
   "insecure-transport",
+  /** The guest could not issue a pairing credential. */
+  "pairing-failed",
 ]);
 export type BoatErrorCode = typeof BoatErrorCode.Type;
 
