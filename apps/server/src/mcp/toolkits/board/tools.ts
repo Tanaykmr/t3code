@@ -159,7 +159,7 @@ const BoardGetTool = Tool.make("board_get", {
 
 const BoardCreateTool = Tool.make("board_create", {
   description:
-    "Get or create this thread's Excalidraw board, shown in the thread's board panel. Call before the first board_apply.",
+    "Get or create this thread's Excalidraw board before the first board_apply. To open a .excalidraw file use board_import instead.",
   success: BoardCreateResult,
   ...shared,
 })
@@ -190,4 +190,26 @@ const BoardApplyTool = Tool.make("board_apply", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
-export const BoardToolkit = Toolkit.make(BoardGetTool, BoardCreateTool, BoardApplyTool);
+const BoardImportTool = Tool.make("board_import", {
+  description:
+    "To visualize, open, or load a .excalidraw file, call this directly instead of reading JSON or redrawing with board_apply. Opens the original scene on this thread's board, replacing it (including images and background). Pass exactly one: attachment (filename or ID from this chat) or path (a .excalidraw file in this thread's workspace). No board_create needed.",
+  parameters: Schema.Struct({
+    attachment: Schema.optional(Schema.String),
+    path: Schema.optional(Schema.String),
+  }),
+  success: BoardCreateResult,
+  ...shared,
+})
+  .annotate(Tool.Title, "Import Excalidraw scene")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+export const BoardToolkit = Toolkit.make(
+  BoardGetTool,
+  BoardCreateTool,
+  BoardApplyTool,
+  BoardImportTool,
+);

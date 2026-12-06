@@ -6,9 +6,13 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as BoardService from "../../../board/BoardService.ts";
+import { readWorkspaceBoard } from "../../../board/BoardImportSource.ts";
+import * as ServerConfig from "../../../config.ts";
+import * as ProjectService from "../../../project/ProjectService.ts";
 import {
   type BoardSummaryElement,
   clipBoardSummary,
@@ -58,13 +62,14 @@ const callerThread = Effect.fn("BoardToolkit.callerThread")(function* () {
 
 /** Plan mode reads the board but does not change it, like the workspace. */
 const refusePlanMode = Effect.fn("BoardToolkit.refusePlanMode")(function* () {
-  const { limits } = yield* loadCaller();
+  const { limits, caller } = yield* loadCaller();
   if (limits.interactionMode === "plan") {
     return yield* new OrchestratorMcpFailure({
       code: "capability_denied",
       message: "This thread is in plan mode: it can read the board with board_get, not change it.",
     });
   }
+  return caller;
 });
 
 const utf8 = new TextEncoder();
@@ -101,6 +106,8 @@ const page = (candidates: ReadonlyArray<BoardSummaryElement>) => {
 
 const make = Effect.gen(function* () {
   const boards = yield* BoardService.BoardService;
+  const config = yield* ServerConfig.ServerConfig;
+  const projects = yield* ProjectService.ProjectService;
   const random = yield* SecureRandom.SecureRandom;
 
   /** Ids and seeds for up to `count` new elements, drawn in one read. */
@@ -171,6 +178,47 @@ const make = Effect.gen(function* () {
         const thread = yield* callerThread();
         yield* refusePlanMode();
         const board = yield* boards.create(thread.threadId).pipe(Effect.mapError(toFailure));
+        return { boardId: board.boardId, revision: board.revision };
+      }),
+    ),
+    board_import: McpToolAccess.actsAsCaller(({ attachment, path }) =>
+      Effect.gen(function* () {
+        const thread = yield* callerThread();
+        const caller = yield* refusePlanMode();
+        if ((attachment === undefined) === (path === undefined)) {
+          return yield* invalid("Pass exactly one of attachment or path.");
+        }
+        const threadId = thread.threadId;
+        const board = yield* Effect.gen(function* () {
+          if (attachment !== undefined) {
+            return yield* boards.importAttachment({
+              threadId,
+              attachmentsDir: config.attachmentsDir,
+              selector: attachment,
+              byName: true,
+              reveal: true,
+            });
+          }
+          if (!caller || path === undefined) return yield* invalid("This thread has no workspace.");
+          const workspace =
+            caller.worktreePath ??
+            (yield* projects.getById(caller.projectId).pipe(
+              Effect.map(Option.getOrUndefined),
+              Effect.mapError(() => invalid("This thread's workspace could not be read.")),
+            ))?.workspaceRoot;
+          if (!workspace)
+            return yield* invalid("This thread has no workspace. Attach the file instead.");
+          const bytes = yield* readWorkspaceBoard(workspace, path);
+          return yield* boards.importScene({ threadId, bytes, reveal: true });
+        }).pipe(
+          Effect.mapError((error) =>
+            error._tag === "OrchestratorMcpFailure"
+              ? error
+              : error._tag === "BoardImportError"
+                ? invalid(error.message)
+                : toFailure(error),
+          ),
+        );
         return { boardId: board.boardId, revision: board.revision };
       }),
     ),

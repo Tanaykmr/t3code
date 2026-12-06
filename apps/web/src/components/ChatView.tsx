@@ -156,6 +156,7 @@ import {
 } from "../lib/assistantCitationNavigation";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { useStore } from "zustand";
+import { useAgentBoardReveal } from "../openThreadBoard";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -1111,6 +1112,7 @@ export default function ChatView(props: ChatViewProps) {
     return labels;
   })();
   const activeThreadRef = useActiveThreadRef(activeThread);
+  useAgentBoardReveal(activeThreadRef);
   const activeBot = useBotForThread(activeThreadRef);
   const isRoomSeat = useIsRoomSeat(activeThreadRef);
   const archivedBot =

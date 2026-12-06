@@ -10,6 +10,7 @@ import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { COMPOSER_CONTEXT_KINDS } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { OpenAttachmentOnBoard } from "./OpenAttachmentOnBoard";
 import { use, type ReactNode } from "react";
 import { FileDiff } from "@pierre/diffs/react";
 import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
@@ -413,28 +414,31 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             ? context.m(msg("Sending…"))
             : formatAttachmentSize(record.sizeBytes, context.m);
         return (
-          <FileChip
-            name={label}
-            svgPreview={
-              isSvgAttachment(attachment)
-                ? { environmentId: context.environmentId, attachmentId: attachment.id }
-                : undefined
-            }
-            size={size}
-            isVideo={isVideo}
-            theme={context.resolvedTheme}
-            disabled={disabled}
-            accessibleLabel={
-              isVideo
-                ? context.m(msg("Video attachment, {label}, {size}", { label, size }))
-                : context.m(msg("File attachment, {label}, {size}", { label, size }))
-            }
-            copyMarkdown={context.copyMarkdown}
-            onOpen={() =>
-              isVideo ? context.onExpandVideo(attachment) : context.onOpenFile(attachment)
-            }
-            tooltip={`${label}\n${size}`}
-          />
+          <>
+            <FileChip
+              name={label}
+              svgPreview={
+                isSvgAttachment(attachment)
+                  ? { environmentId: context.environmentId, attachmentId: attachment.id }
+                  : undefined
+              }
+              size={size}
+              isVideo={isVideo}
+              theme={context.resolvedTheme}
+              disabled={disabled}
+              accessibleLabel={
+                isVideo
+                  ? context.m(msg("Video attachment, {label}, {size}", { label, size }))
+                  : context.m(msg("File attachment, {label}, {size}", { label, size }))
+              }
+              copyMarkdown={context.copyMarkdown}
+              onOpen={() =>
+                isVideo ? context.onExpandVideo(attachment) : context.onOpenFile(attachment)
+              }
+              tooltip={`${label}\n${size}`}
+            />
+            <OpenAttachmentOnBoard file={attachment} />
+          </>
         );
       },
     },

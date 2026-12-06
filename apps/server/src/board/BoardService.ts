@@ -15,6 +15,7 @@ import {
   BoardEditBatch,
   BoardElement,
   BoardId,
+  BoardImportError,
   BoardInvalidBatchError,
   BoardMutationReuseError,
   BoardNotFoundError,
@@ -46,6 +47,8 @@ import type * as SqlError from "effect/sql/SqlError";
 import { generateKeyBetween } from "fractional-indexing";
 
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import { assignImportIndices, parseBoardImport } from "./BoardImport.ts";
+import { readBoardAttachment } from "./BoardImportSource.ts";
 
 type BoardReadFailure = BoardNotFoundError | BoardStorageError;
 type BoardApplyFailure =
@@ -62,6 +65,17 @@ export class BoardService extends Context.Service<
     readonly get: (threadId: ThreadId) => Effect.Effect<BoardSnapshot | null, BoardReadFailure>;
     /** Idempotent per owning thread. */
     readonly create: (threadId: ThreadId) => Effect.Effect<BoardHeader, BoardReadFailure>;
+    readonly importScene: (input: {
+      readonly threadId: ThreadId;
+      readonly bytes: Uint8Array;
+      readonly reveal?: boolean;
+    }) => Effect.Effect<BoardHeader, BoardReadFailure | BoardImportError>;
+    readonly importAttachment: (
+      input: Parameters<typeof readBoardAttachment>[0] & { readonly reveal?: boolean },
+    ) => Effect.Effect<BoardHeader, BoardReadFailure | BoardImportError>;
+    readonly subscribeReveals: (
+      threadId: ThreadId,
+    ) => Stream.Stream<{ boardId: BoardId }, BoardReadFailure>;
     /** `actor` scopes mutation receipts: the authenticated session or agent that sent the batch. */
     readonly apply: (input: {
       readonly actor: string;
@@ -123,6 +137,7 @@ const encodeElementJson = Schema.encodeEffect(Schema.fromJsonString(BoardElement
 const encodeBoardEventJson = Schema.encodeEffect(Schema.fromJsonString(BoardStreamEvent));
 const encodeBatchJson = Schema.encodeEffect(Schema.fromJsonString(BoardEditBatch));
 const isBoardInvalidBatchError = Schema.is(BoardInvalidBatchError);
+const isBoardImportError = Schema.is(BoardImportError);
 const isBoardMimeType = Schema.is(BoardFileMimeType);
 
 const toHeader = (row: BoardRow, threadId: ThreadId): BoardHeader => ({
@@ -321,6 +336,7 @@ type BoardNotification = BoardStreamEvent | { readonly type: "resync"; readonly 
 interface BoardChannel {
   readonly lock: Semaphore.Semaphore;
   readonly events: PubSub.PubSub<BoardNotification>;
+  readonly reveals: PubSub.PubSub<{ readonly boardId: BoardId }>;
   users: number;
 }
 
@@ -339,12 +355,13 @@ const make = Effect.gen(function* () {
           return existing;
         }
         const events = yield* PubSub.sliding<BoardNotification>(SUBSCRIBER_BUFFER);
+        const reveals = yield* PubSub.sliding<{ readonly boardId: BoardId }>(1);
         const raced = channels.get(ownerKey);
         if (raced !== undefined) {
           raced.users += 1;
           return raced;
         }
-        const channel: BoardChannel = { lock: Semaphore.makeUnsafe(1), events, users: 1 };
+        const channel: BoardChannel = { lock: Semaphore.makeUnsafe(1), events, reveals, users: 1 };
         channels.set(ownerKey, channel);
         return channel;
       }),
@@ -469,6 +486,121 @@ const make = Effect.gen(function* () {
       }),
     );
   }, Effect.scoped);
+
+  const deleteBoardRows = Effect.fn("BoardService.deleteBoardRows")(function* (boardId: string) {
+    yield* sql`DELETE FROM board_element WHERE board_id = ${boardId}`;
+    yield* sql`DELETE FROM board_file WHERE board_id = ${boardId}`;
+    yield* sql`DELETE FROM board_mutation WHERE board_id = ${boardId}`;
+    yield* sql`DELETE FROM board WHERE board_id = ${boardId}`;
+  });
+
+  const importScene: BoardService["Service"]["importScene"] = Effect.fn("BoardService.importScene")(
+    function* ({ threadId, bytes, reveal }) {
+      const scene = yield* Effect.try({
+        try: () => parseBoardImport(bytes),
+        catch: (cause) =>
+          isBoardImportError(cause)
+            ? cause
+            : new BoardImportError({ message: "The Excalidraw scene is malformed." }),
+      });
+      const elements = scene.elements.every(
+        (element, i) =>
+          element.index !== null &&
+          isValidIndex(element.index) &&
+          (i === 0 || compareIndex(scene.elements[i - 1]!.index, element.index) < 0),
+      )
+        ? scene.elements
+        : assignImportIndices(scene.elements);
+      const files = yield* Effect.forEach(scene.files, (file) => {
+        const decoded = decodeFileUpload(file);
+        return isBoardInvalidBatchError(decoded)
+          ? Effect.fail(
+              new BoardImportError({ message: `Invalid Excalidraw image: ${decoded.message}` }),
+            )
+          : Effect.succeed({ ...file, ...decoded });
+      });
+      const ownerKey = boardOwnerKey(threadId);
+      const channel = yield* channelFor(ownerKey);
+      return yield* Semaphore.withPermit(
+        channel.lock,
+        Effect.gen(function* () {
+          yield* requireThread(threadId);
+          const previous = yield* findBoard(ownerKey).pipe(storage("read"));
+          const now = DateTime.formatIso(yield* DateTime.now);
+          // A fresh scene identity prevents pending edits or old file cache entries from crossing a replacement.
+          const row: BoardRow = {
+            board_id: yield* random.uuidV4(),
+            thread_id: ownerKey,
+            revision: (previous?.revision ?? -1) + 1,
+            order_revision: (previous?.order_revision ?? -1) + 1,
+            view_background_color: scene.settings.viewBackgroundColor,
+            created_at: previous?.created_at ?? now,
+            updated_at: now,
+          };
+          const board = toHeader(row, threadId);
+          yield* sql
+            .withTransaction(
+              Effect.gen(function* () {
+                if (previous !== null) yield* deleteBoardRows(previous.board_id);
+                yield* sql`
+          INSERT INTO board (board_id, thread_id, scene_format_version, revision, order_revision,
+            view_background_color, created_at, updated_at)
+          VALUES (${row.board_id}, ${ownerKey}, ${BOARD_SCENE_FORMAT_VERSION}, ${row.revision},
+            ${row.order_revision}, ${row.view_background_color}, ${row.created_at}, ${now})
+        `;
+                for (const element of elements) {
+                  const payload = yield* encodeElementJson(element).pipe(Effect.orDie);
+                  yield* sql`
+            INSERT INTO board_element (board_id, element_id, version, version_nonce, idx,
+              is_deleted, payload_json)
+            VALUES (${row.board_id}, ${element.id}, ${element.version}, ${element.versionNonce},
+              ${element.index}, ${element.isDeleted ? 1 : 0}, ${payload})
+          `;
+                }
+                for (const file of files) {
+                  yield* sql`
+            INSERT INTO board_file (board_id, file_id, mime_type, size, digest, created, bytes)
+            VALUES (${row.board_id}, ${file.id}, ${file.mimeType}, ${file.bytes.length},
+              ${file.digest}, ${file.created}, ${new Uint8Array(file.bytes)})
+          `;
+                }
+              }),
+            )
+            .pipe(
+              storage("write"),
+              Effect.andThen(
+                PubSub.publish(channel.events, { type: "resync", revision: row.revision }),
+              ),
+              Effect.andThen(
+                reveal ? PubSub.publish(channel.reveals, { boardId: board.boardId }) : Effect.void,
+              ),
+              Effect.uninterruptible,
+            );
+          return board;
+        }),
+      );
+    },
+    Effect.scoped,
+  );
+
+  const importAttachment: BoardService["Service"]["importAttachment"] = Effect.fn(
+    "BoardService.importAttachment",
+  )(function* (input) {
+    const bytes = yield* readBoardAttachment(input).pipe(
+      Effect.provideService(ProjectionStore.ProjectionStoreV2, projections),
+    );
+    return yield* importScene({ ...input, bytes });
+  });
+
+  const subscribeReveals: BoardService["Service"]["subscribeReveals"] = (threadId) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        yield* requireThread(threadId);
+        const channel = yield* channelFor(boardOwnerKey(threadId));
+        const subscription = yield* PubSub.subscribe(channel.reveals);
+        return Stream.fromSubscription(subscription);
+      }),
+    );
 
   const commit = Effect.fn("BoardService.commit")(function* (
     channel: BoardChannel,
@@ -995,21 +1127,24 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const board = yield* findBoard(ownerKey);
         if (board !== null) {
-          yield* sql.withTransaction(
-            Effect.gen(function* () {
-              yield* sql`DELETE FROM board_element WHERE board_id = ${board.board_id}`;
-              yield* sql`DELETE FROM board_file WHERE board_id = ${board.board_id}`;
-              yield* sql`DELETE FROM board_mutation WHERE board_id = ${board.board_id}`;
-              yield* sql`DELETE FROM board WHERE board_id = ${board.board_id}`;
-            }),
-          );
+          yield* sql.withTransaction(deleteBoardRows(board.board_id));
         }
         yield* PubSub.publish(channel.events, { type: "missing" });
       }).pipe(storage("write"), Effect.uninterruptible),
     );
   }, Effect.scoped);
 
-  return BoardService.of({ get, create, apply, getFiles, subscribe, remove });
+  return BoardService.of({
+    get,
+    create,
+    importScene,
+    importAttachment,
+    subscribeReveals,
+    apply,
+    getFiles,
+    subscribe,
+    remove,
+  });
 });
 
 export const layer = Layer.effect(BoardService, make);

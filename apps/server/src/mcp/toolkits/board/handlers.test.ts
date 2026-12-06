@@ -1,16 +1,21 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { type BoardElement, EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { McpSchema, McpServer, type Tool } from "effect/ai";
 
 import * as BoardService from "../../../board/BoardService.ts";
+import * as ServerConfig from "../../../config.ts";
 import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../../../persistence/Sqlite.ts";
+import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -21,6 +26,14 @@ import { BoardToolkit } from "./tools.ts";
 const DRAWING_THREAD = ThreadId.make("thread-drawing");
 const OTHER_THREAD = ThreadId.make("thread-other");
 const PLAN_THREAD = ThreadId.make("thread-plan");
+const IMPORT_THREAD = ThreadId.make("thread-import");
+const SCENE_ATTACHMENT = {
+  type: "file",
+  id: "scene-file",
+  name: "Architecture.excalidraw",
+  mimeType: "application/json",
+  sizeBytes: 74,
+} as const;
 
 const threadCaller = (threadId: ThreadId): McpInvocationContext.McpInvocationScope => ({
   environmentId: EnvironmentId.make("environment-1"),
@@ -51,15 +64,29 @@ const layerDependencies = Layer.mergeAll(
         }),
       ),
   }),
+  Layer.effect(
+    ProjectService.ProjectService,
+    Effect.map(ServerConfig.ServerConfig, (config) =>
+      ProjectService.ProjectService.of({
+        getById: () => Effect.succeedSome({ workspaceRoot: config.baseDir }),
+      } as unknown as ProjectService.ProjectService["Service"]),
+    ),
+  ),
 ).pipe(
   Layer.provideMerge(SqlitePersistence.layerMemory),
   Layer.provideMerge(
     Layer.succeed(ProjectionStore.ProjectionStoreV2, {
       getThreadTitles: (ids: ReadonlyArray<ThreadId>) =>
         Effect.succeed(Object.fromEntries(ids.map((id) => [id, "Thread"]))),
+      getThreadRecords: (id: ThreadId) =>
+        Effect.succeed({
+          messages: id === IMPORT_THREAD ? [{ attachments: [SCENE_ATTACHMENT] }] : [],
+        }),
     } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
   ),
   Layer.provideMerge(SecureRandom.layerWebCrypto),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-board-import-" })),
+  Layer.provideMerge(NodeServices.layer),
 );
 
 const layer = it.layer(layerDependencies);
@@ -89,6 +116,81 @@ const call = <Name extends keyof typeof BoardToolkit.tools>(
   name: Name,
   params: Tool.Parameters<(typeof BoardToolkit.tools)[Name]>,
 ) => callAs(threadCaller(DRAWING_THREAD), name, params);
+
+layer("board_import", (it) => {
+  it.effect("imports this thread's attachment without creating or rebuilding the scene first", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const paths = yield* Path.Path;
+      const config = yield* ServerConfig.ServerConfig;
+      yield* fs.writeFileString(
+        paths.join(config.attachmentsDir, "scene-file.excalidraw"),
+        JSON.stringify({
+          type: "excalidraw",
+          version: 2,
+          elements: [],
+          appState: { viewBackgroundColor: "#eeeeee" },
+        }),
+      );
+      const result = yield* callAs(threadCaller(IMPORT_THREAD), "board_import", {
+        attachment: SCENE_ATTACHMENT.name,
+      });
+      const boards = yield* BoardService.BoardService;
+      expect(yield* boards.get(IMPORT_THREAD)).toMatchObject({
+        board: { boardId: result.boardId, revision: 0 },
+        settings: { viewBackgroundColor: "#eeeeee" },
+      });
+      expect(
+        yield* callAs(threadCaller(OTHER_THREAD), "board_import", {
+          attachment: SCENE_ATTACHMENT.id,
+        }).pipe(Effect.flip),
+      ).toMatchObject({ code: "invalid_request", message: expect.stringContaining("this thread") });
+      expect(yield* boards.get(OTHER_THREAD)).toBeNull();
+    }),
+  );
+
+  it.effect(
+    "loads a workspace file but refuses plan mode, ambiguous sources, and paths outside the workspace",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const paths = yield* Path.Path;
+        const config = yield* ServerConfig.ServerConfig;
+        yield* fs.writeFileString(
+          paths.join(config.baseDir, "from-project.excalidraw"),
+          '{"type":"excalidraw","version":2,"elements":[]}',
+        );
+        expect(
+          yield* callAs(threadCaller(ThreadId.make("thread-import-workspace")), "board_import", {
+            path: "from-project.excalidraw",
+          }),
+        ).toMatchObject({
+          revision: 0,
+        });
+        expect(
+          yield* callAs(threadCaller(PLAN_THREAD), "board_import", {
+            path: "from-project.excalidraw",
+          }).pipe(Effect.flip),
+        ).toMatchObject({ code: "capability_denied" });
+        expect(
+          yield* call("board_import", {
+            path: "from-project.excalidraw",
+            attachment: SCENE_ATTACHMENT.id,
+          }).pipe(Effect.flip),
+        ).toMatchObject({
+          code: "invalid_request",
+          message: expect.stringContaining("exactly one"),
+        });
+        const outside = yield* fs.makeTempDirectoryScoped();
+        const file = paths.join(outside, "outside.excalidraw");
+        yield* fs.writeFileString(file, '{"type":"excalidraw","version":2,"elements":[]}');
+        expect(yield* call("board_import", { path: file }).pipe(Effect.flip)).toMatchObject({
+          code: "invalid_request",
+          message: expect.stringContaining("workspace"),
+        });
+      }),
+  );
+});
 
 const storedElements = (threadId: ThreadId) =>
   Effect.gen(function* () {

@@ -282,6 +282,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.previewStopLocalServer]: "preview",
   [WS_METHODS.boardGet]: "board",
   [WS_METHODS.boardCreate]: "board",
+  [WS_METHODS.boardImportAttachment]: "board",
+  [WS_METHODS.boardSubscribeReveals]: "board",
   [WS_METHODS.boardApply]: "board",
   [WS_METHODS.boardGetFiles]: "board",
   [WS_METHODS.boardSubscribe]: "board",

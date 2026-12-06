@@ -13199,5 +13199,8 @@
   "fcc7f0496a2314f6": "Füge auf dem Server, dem der Rechner gehören soll, unter Einstellungen → Umgebungen → Boat-Rechner einen Boat-API-Schlüssel hinzu.",
   "0e5a64d21655b51d": "Um einen Skill ausdrücklich zu verwenden, beginne deine Nachricht mit {command}.",
   "ddfbde0a22e9460f": "Skill-Beschreibung (optional)",
-  "e8c274230ef8799d": "Der letzte Lauf blieb still"
+  "e8c274230ef8799d": "Der letzte Lauf blieb still",
+  "c922f12e79b2272c": "Auf der Zeichenfläche öffnen",
+  "939bec68129c3765": "Öffnen auf der Zeichenfläche fehlgeschlagen",
+  "241bb596750135a5": "Auf der Zeichenfläche öffnen (ersetzt die aktuelle Zeichnung)"
 }

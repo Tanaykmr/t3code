@@ -8,6 +8,8 @@ import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./
  */
 export const BOARD_SCENE_FORMAT_VERSION = 1;
 export const BOARD_MAX_ELEMENTS = 5_000;
+export const BOARD_IMPORT_MAX_BYTES = 32 * 1024 * 1024;
+export const isExcalidrawFileName = (name: string): boolean => /\.excalidraw$/i.test(name);
 const utf8 = new TextEncoder();
 const utf8Bytes = (text: string) => utf8.encode(text).length;
 const BOARD_ELEMENT_MAX_BYTES = 256 * 1024;
@@ -45,7 +47,7 @@ export const BoardElement = Schema.StructWithRest(
 export type BoardElement = typeof BoardElement.Type;
 
 /** Only proposals are size-checked; snapshots carry records the server already accepted. */
-const BoardElementProposal = BoardElement.check(
+export const BoardElementProposal = BoardElement.check(
   Schema.makeFilter((element) => utf8Bytes(JSON.stringify(element)) <= BOARD_ELEMENT_MAX_BYTES, {
     description: `an element of at most ${BOARD_ELEMENT_MAX_BYTES} bytes`,
   }),
@@ -186,6 +188,11 @@ export const BoardGetInput = Schema.Struct({ threadId: ThreadId });
 export type BoardGetInput = typeof BoardGetInput.Type;
 export const BoardCreateInput = Schema.Struct({ threadId: ThreadId });
 export type BoardCreateInput = typeof BoardCreateInput.Type;
+export const BoardImportAttachmentInput = Schema.Struct({
+  threadId: ThreadId,
+  attachmentId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+});
+export const BoardRevealEvent = Schema.Struct({ boardId: BoardId });
 export const BoardSubscribeInput = Schema.Struct({ threadId: ThreadId });
 export type BoardSubscribeInput = typeof BoardSubscribeInput.Type;
 export const BoardGetFilesInput = Schema.Struct({
@@ -201,6 +208,10 @@ export const BoardStreamEvent = Schema.Union([
   Schema.Struct({ type: Schema.Literal("delta"), delta: BoardDelta }),
 ]);
 export type BoardStreamEvent = typeof BoardStreamEvent.Type;
+
+export class BoardImportError extends Schema.TaggedError<BoardImportError>()("BoardImportError", {
+  message: Schema.String,
+}) {}
 
 export class BoardNotFoundError extends Schema.TaggedError<BoardNotFoundError>()(
   "BoardNotFoundError",

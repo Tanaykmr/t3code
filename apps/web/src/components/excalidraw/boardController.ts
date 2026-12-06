@@ -109,6 +109,7 @@ function gestureIds(
 export class BoardController {
   private readonly session = createBoardSession();
   private api: ExcalidrawImperativeAPI | null = null;
+  private fitInitialScene = false;
   private view: ReadyBoardView | null = null;
   private held: ReadonlySet<string> = new Set();
   /** The editor's image bytes, kept so unsent images still save after the panel closes. */
@@ -164,6 +165,7 @@ export class BoardController {
       viewBackgroundColor: view.settings.viewBackgroundColor,
     });
     const elements = asEditorElements(seed.elements);
+    this.fitInitialScene = elements.some((element) => !element.isDeleted);
     const stamps = new Map(elements.map((element) => [element.id, editorStamp(element)]));
     markApplied(session, seed.canonical, stamps, view.board);
     for (const record of seed.acknowledged) {
@@ -213,6 +215,16 @@ export class BoardController {
     files: BinaryFiles,
     input: { readonly composing: boolean; readonly canEdit: boolean },
   ) {
+    if (
+      this.fitInitialScene &&
+      this.api !== null &&
+      !appState.isLoading &&
+      appState.width > 0 &&
+      elements.some((element) => !element.isDeleted)
+    ) {
+      this.fitInitialScene = false;
+      this.api.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.82 });
+    }
     // A remounted editor starts without the bytes of images that are still unsent.
     this.files = { ...this.files, ...files };
     const gesture = gestureIds(appState, input.composing, elements);

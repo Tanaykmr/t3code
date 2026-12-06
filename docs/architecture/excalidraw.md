@@ -145,6 +145,10 @@ version, which is why normalized canonical order and echo suppression are releas
 | `board_create` | Get or create the caller's board. Return identity and revision. The tool works even if the editor is closed.                                                                                                                                                                                                                                      |
 | `board_apply`  | Apply a single create, patch, delete, or restore batch of typed element edits. Return actual committed IDs, their tokens and the board revision, or structured conflicts. Resolve new labels and arrow endpoints in the batch and enforce preconditions for existing dependencies. The agent rereads after a conflict before making another edit. |
 
+`board_import` and the message attachment action replace the native scene in one commit.
+Replacement gives the scene a new board ID so pending edits and cached image IDs from
+the previous scene cannot carry over. The thread still owns only one board.
+
 Use a small model-facing vocabulary for rectangles, diamonds, ellipses, text, arrows, and
 lines at launch, with optional labels and endpoint IDs. (Note: the first slice has no agent
 `restore`, and only arrows take endpoint IDs or labels, because 0.18.1 binds neither to lines.)

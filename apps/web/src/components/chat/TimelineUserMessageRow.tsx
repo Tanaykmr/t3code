@@ -90,6 +90,7 @@ import {
   TimelineRowTimestamp,
 } from "./TimelineRowParts";
 import { UserMessageContextReferenceChip } from "./UserMessageContextChips";
+import { OpenAttachmentOnBoard } from "./OpenAttachmentOnBoard";
 import {
   resolvePreviewAnnotationImage,
   userMessageFileLabel,
@@ -167,6 +168,7 @@ function UserFileCard({
           >
             {identity}
           </button>
+          <OpenAttachmentOnBoard file={file} />
           <SharedTooltipTrigger
             render={
               <Button

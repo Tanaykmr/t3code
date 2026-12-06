@@ -244,6 +244,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.boardGet]: AuthOrchestrationReadScope,
   [WS_METHODS.boardGetFiles]: AuthOrchestrationReadScope,
   [WS_METHODS.boardSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.boardSubscribeReveals]: AuthOrchestrationReadScope,
   [WS_METHODS.deviceConfigure]: AuthSettingsWriteScope,
   [WS_METHODS.deviceTestHost]: AuthSettingsWriteScope,
   [WS_METHODS.deviceEasAccount]: AuthSettingsWriteScope,
