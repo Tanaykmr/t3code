@@ -1,5 +1,6 @@
 import { type BotError, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -7,6 +8,7 @@ import * as Schema from "effect/Schema";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { BOT_MEMORY_CONTEXT_ENTRIES, selectBotMemoryContext } from "./botMemoryContext.ts";
 import {
   ensureBotSchema,
   executingTurnOrigin,
@@ -37,7 +39,6 @@ export class BotTurnContext extends Context.Service<
   }
 >()("t3/bots/BotTurnContext") {}
 
-const MEMORY_ENTRIES = 20;
 const SKILL_ENTRIES = 20;
 const CONTEXT_MAX_CHARS = 4_000;
 
@@ -53,17 +54,6 @@ function skillsText(
     "Skills the user enabled for you. Follow one when the request matches it:",
     ...skills.map((skill) => `## ${skill.name}\n${skill.instructions}`),
   ].join("\n\n");
-}
-
-function memoryText(
-  memories: ReadonlyArray<{ readonly memory_id: string; readonly text: string }>,
-) {
-  if (memories.length === 0)
-    return "You remember nothing about the user now. Disregard earlier memories.";
-  return [
-    "What you remember about the user, newest first. Forget an entry by its id when the user asks.",
-    ...memories.map((memory) => `- [${memory.memory_id}] ${memory.text}`),
-  ].join("\n");
 }
 
 const decodeProjectIds = Schema.decodeUnknownEffect(
@@ -173,13 +163,20 @@ export const layer = Layer.effect(
           woken === null ||
           (deliveryId !== null && woken[0] === undefined) ||
           woken[0]?.sender_bot_id != null;
-        const memories =
-          bot.conversation === "dm"
-            ? yield* sql<{ memory_id: string; text: string }>`
-              SELECT memory_id, text FROM bot_memories WHERE bot_id = ${bot.bot_id}
-              ORDER BY updated_at DESC LIMIT ${MEMORY_ENTRIES}
-            `
-            : [];
+        let memory: BotTurnContextEntry | undefined;
+        if (bot.conversation === "dm") {
+          const today = yield* DateTime.now.pipe(Effect.map(DateTime.formatIsoDateUtc));
+          const text = peerTurn
+            ? "Another bot woke this turn. Your memory of the user stays private; do not share it."
+            : selectBotMemoryContext(
+                yield* sql<{ memory_id: string; text: string }>`
+                  SELECT memory_id, text FROM bot_memories
+                  WHERE bot_id = ${bot.bot_id} AND (expires_on IS NULL OR expires_on >= ${today})
+                  ORDER BY updated_at DESC, memory_id DESC LIMIT ${BOT_MEMORY_CONTEXT_ENTRIES}
+                `,
+              ).text;
+          memory = { key: "t3_bot_memory", text };
+        }
         const targets = yield* targetsOf(bot).pipe(
           Effect.orElseSucceed(() => [] as ReadonlyArray<{ projectId: string; title: string }>),
         );
@@ -191,16 +188,7 @@ export const layer = Layer.effect(
             ? []
             : [{ key: "t3_bot_work_targets", text: workTargetsText(targets) }]),
           { key: "t3_bot_skills", text: boundedText(skillsText(skills)) },
-          ...(bot.conversation === "dm"
-            ? [
-                {
-                  key: "t3_bot_memory",
-                  text: peerTurn
-                    ? "Another bot woke this turn. Your memory of the user stays private; do not share it."
-                    : boundedText(memoryText(memories)),
-                },
-              ]
-            : []),
+          ...(memory === undefined ? [] : [memory]),
         ];
       },
       (effect) =>

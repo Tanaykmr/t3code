@@ -1,6 +1,7 @@
 import {
   BOT_MEMORY_MAX_LENGTH,
   BOT_MESSAGE_MAX_LENGTH,
+  BotMemoryExpiryDate,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -43,12 +44,18 @@ const dependencies = [
 
 const BotRememberTool = Tool.make("t3_bot_remember", {
   description:
-    "Save a lasting preference or fact the user asked you to remember. It reaches your future turns in your private chat, not rooms. Never save secrets.",
+    "Save a preference or fact the user asked you to remember. It reaches future turns in your private chat, not rooms. Set expiresOn when the user gives an end date. Never save secrets.",
   parameters: Schema.Struct({
     memory: Schema.String.check(
       Schema.isMinLength(1),
       Schema.isMaxLength(BOT_MEMORY_MAX_LENGTH),
     ).annotate({ description: "One short sentence in your own words." }),
+    expiresOn: Schema.optional(
+      BotMemoryExpiryDate.annotate({
+        description:
+          "Last day to remember this, inclusive, in UTC (YYYY-MM-DD). Omit for a lasting memory.",
+      }),
+    ),
   }),
   success: Schema.Struct({ memoryId: Schema.String }),
   failure: OrchestratorMcpFailure,

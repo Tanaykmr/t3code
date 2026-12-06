@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { selectBotMemoryContext } from "./botMemoryContext.ts";
 import { ensureBotSchema, executingTurnOrigin, isOperatorOrigin } from "./botStore.ts";
 
 /** Memories and skills a bot keeps across sessions; the persona context reads them. */
@@ -34,6 +35,7 @@ export class BotKnowledgeService extends Context.Service<
     readonly rememberFromThread: (input: {
       readonly threadId: ThreadId;
       readonly text: string;
+      readonly expiresOn?: string;
     }) => Effect.Effect<{ readonly memoryId: string }, BotError>;
     readonly forgetFromThread: (input: {
       readonly threadId: ThreadId;
@@ -48,6 +50,7 @@ interface MemoryRow {
   readonly text: string;
   readonly source: string;
   readonly source_thread_id: string | null;
+  readonly expires_on: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -73,12 +76,15 @@ const make = Effect.gen(function* () {
   const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
   const read = Effect.fn("BotKnowledgeService.read")(function* (botId: string) {
+    const today = yield* DateTime.now.pipe(Effect.map(DateTime.formatIsoDateUtc));
     const memories = yield* sql<MemoryRow>`
-      SELECT * FROM bot_memories WHERE bot_id = ${botId} ORDER BY updated_at DESC
+      SELECT * FROM bot_memories WHERE bot_id = ${botId} ORDER BY updated_at DESC, memory_id DESC
     `;
     const skills = yield* sql<SkillRow>`
       SELECT * FROM bot_skills WHERE bot_id = ${botId} ORDER BY created_at
     `;
+    const isExpired = (row: MemoryRow) => row.expires_on !== null && row.expires_on < today;
+    const { ids } = selectBotMemoryContext(memories.filter((row) => !isExpired(row)));
     return yield* decodeKnowledge({
       memories: memories.map((row) => ({
         id: row.memory_id,
@@ -86,6 +92,8 @@ const make = Effect.gen(function* () {
         text: row.text,
         source: row.source,
         sourceThreadId: row.source_thread_id,
+        expiresOn: row.expires_on,
+        contextStatus: isExpired(row) ? "expired" : ids.has(row.memory_id) ? "included" : "omitted",
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       })),
@@ -116,18 +124,30 @@ const make = Effect.gen(function* () {
     readonly text: string;
     readonly source: "user" | "bot";
     readonly sourceThreadId: string | null;
+    readonly expiresOn: string | null | undefined;
   }) {
     const at = yield* now;
     yield* sql`
-      INSERT INTO bot_memories (memory_id, bot_id, text, source, source_thread_id, created_at, updated_at)
+      INSERT INTO bot_memories (memory_id, bot_id, text, source, source_thread_id, expires_on,
+        created_at, updated_at)
       VALUES (${input.memoryId}, ${input.botId}, ${input.text}, ${input.source},
-        ${input.sourceThreadId}, ${at}, ${at})
-      ON CONFLICT (memory_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at
+        ${input.sourceThreadId}, ${input.expiresOn ?? null}, ${at}, ${at})
+      ON CONFLICT (memory_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at,
+        expires_on = CASE WHEN ${input.expiresOn === undefined ? 1 : 0} THEN bot_memories.expires_on
+                          ELSE excluded.expires_on END
       WHERE bot_memories.bot_id = excluded.bot_id
     `.pipe(Effect.mapError(botError("Could not save the memory.")));
     yield* PubSub.publish(changes, input.botId);
   });
 
+  const nextUtcDay = DateTime.now.pipe(
+    Effect.flatMap((at) =>
+      Effect.sleep(
+        DateTime.toEpochMillis(DateTime.startOf(DateTime.add(at, { days: 1 }), "day")) -
+          DateTime.toEpochMillis(at),
+      ),
+    ),
+  );
   const subscribe: BotKnowledgeService["Service"]["subscribe"] = (botId) =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -136,6 +156,7 @@ const make = Effect.gen(function* () {
           Stream.fromEffect(readFor(botId)),
           Stream.fromSubscription(subscription).pipe(
             Stream.filter((changed) => changed === botId),
+            Stream.merge(Stream.fromEffectRepeat(nextUtcDay)),
             Stream.mapEffect(() => readFor(botId)),
           ),
         );
@@ -152,6 +173,7 @@ const make = Effect.gen(function* () {
       text: input.text,
       source: "user",
       sourceThreadId: null,
+      expiresOn: input.expiresOn,
     });
     return yield* readFor(input.botId);
   });
@@ -221,6 +243,7 @@ const make = Effect.gen(function* () {
       text: input.text,
       source: "bot",
       sourceThreadId: input.threadId,
+      expiresOn: input.expiresOn,
     });
     return { memoryId };
   });

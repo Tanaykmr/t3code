@@ -157,10 +157,12 @@ export const ensureBotSchema = Effect.gen(function* () {
       text TEXT NOT NULL,
       source TEXT NOT NULL,
       source_thread_id TEXT,
+      expires_on TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )
   `;
+  yield* addColumn(sql, "bot_memories", "expires_on", "TEXT");
   yield* sql`CREATE INDEX IF NOT EXISTS bot_memories_bot ON bot_memories (bot_id, updated_at)`;
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_skills (

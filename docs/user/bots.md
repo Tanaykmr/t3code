@@ -37,9 +37,14 @@ them under **Work targets**; each session there gets its own worktree.
 
 ## Memory, skills and routines
 
-- Ask a bot to remember a preference and it saves it; you can also add or forget memories in the
-  overview. Memory stays in the bot's private chat and is not shared into rooms.
-- Skills are instructions the bot follows when a request matches. Add, switch off or delete them in
-  the overview; a change applies from the next message.
+- Ask a bot to remember a preference, or add it in the overview. Give a temporary fact an **Until**
+  date to keep it through that day (UTC). Expired memories stay in the overview; remove the expiry
+  to use one again, or forget it to delete it. The overview also marks memories left out of the
+  current context when the bot's newest memories fill the limit. Memory stays in the private chat.
+- Skills are instructions the bot loads when a request matches. In the bot's chat, send
+  `/skill <name>` to use one explicitly. Add, switch off or delete skills in the overview; a change
+  applies from the next message.
 - Ask a bot to schedule something, such as a weekday reminder, and it becomes a routine bound to its
-  chat. Routines show in the overview, where you can pause, edit or run them now.
+  chat. Routines show in the overview, where you can pause, edit or run them now. A routine can run
+  quietly when there is nothing to report. Its run status still shows it ran, without a chat reply
+  or completion notification.

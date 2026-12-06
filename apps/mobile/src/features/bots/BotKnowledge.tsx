@@ -3,10 +3,12 @@ import {
   BOT_MEMORY_MAX_LENGTH,
   BOT_SKILL_MAX_LENGTH,
   type BotId,
+  BotMemoryExpiryDate,
   type BotSkill,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
+import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -20,6 +22,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 const FIELD_CLASS = "min-h-11 rounded-[16px] bg-grouped-card px-3 text-base text-foreground";
+const isMemoryExpiryDate = Schema.is(BotMemoryExpiryDate);
 
 /** What the bot remembers and the skills it follows, editable from its overview. */
 export function BotKnowledge(props: {
@@ -49,6 +52,7 @@ export function BotKnowledge(props: {
     serverEnvironment.deleteBotKnowledge.permissionAtom(props.environmentId),
   );
   const [memoryDraft, setMemoryDraft] = useState("");
+  const [memoryExpiryDraft, setMemoryExpiryDraft] = useState("");
   const [skillDraft, setSkillDraft] = useState<{ name: string; instructions: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,10 +82,21 @@ export function BotKnowledge(props: {
   const addMemory = async () => {
     const text = memoryDraft.trim();
     if (text === "") return;
+    const expiresOn = memoryExpiryDraft.trim() || null;
+    if (expiresOn !== null && !isMemoryExpiryDate(expiresOn)) {
+      setError(gt("Enter a valid date as YYYY-MM-DD."));
+      return;
+    }
     const saved = settle(
-      await saveMemory({ ...target, input: { botId: props.botId, memoryId: uuidv4(), text } }),
+      await saveMemory({
+        ...target,
+        input: { botId: props.botId, memoryId: uuidv4(), text, expiresOn },
+      }),
     );
-    if (saved) setMemoryDraft("");
+    if (saved) {
+      setMemoryDraft("");
+      setMemoryExpiryDraft("");
+    }
   };
   const addSkill = async () => {
     if (skillDraft === null) return;
@@ -103,10 +118,51 @@ export function BotKnowledge(props: {
         <Text className="font-t3-medium text-xs text-foreground-muted">{gt("Memory")}</Text>
         {(knowledge?.memories ?? []).map((memory) => (
           <View key={memory.id} className="flex-row items-start gap-3">
-            <Text className="min-w-0 flex-1 text-sm text-foreground">{memory.text}</Text>
-            <Text className="text-xs text-foreground-muted">
-              {memory.source === "bot" ? gt("from chat") : gt("added")}
-            </Text>
+            <View className="min-w-0 flex-1 gap-1">
+              <Text className="text-sm text-foreground">{memory.text}</Text>
+              <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                <Text className="text-xs text-foreground-muted">
+                  {memory.source === "bot" ? gt("from chat") : gt("added")}
+                </Text>
+                {memory.expiresOn ? (
+                  <Text className="text-xs text-foreground-muted">
+                    {gt("Until {date} (UTC)", { date: memory.expiresOn })}
+                  </Text>
+                ) : null}
+                {memory.contextStatus === "expired" ? (
+                  <Text className="font-t3-medium text-xs text-foreground-muted">
+                    {gt("Expired")}
+                  </Text>
+                ) : memory.contextStatus === "omitted" ? (
+                  <Text className="font-t3-medium text-xs text-foreground-muted">
+                    {gt("Outside context limit")}
+                  </Text>
+                ) : null}
+                {memory.expiresOn && canSaveMemory ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    className="min-h-11 justify-center px-1"
+                    onPress={async () =>
+                      settle(
+                        await saveMemory({
+                          ...target,
+                          input: {
+                            botId: props.botId,
+                            memoryId: memory.id,
+                            text: memory.text,
+                            expiresOn: null,
+                          },
+                        }),
+                      )
+                    }
+                  >
+                    <Text className="font-t3-medium text-xs text-accent">
+                      {gt("Remove expiry")}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
             {canDelete ? (
               <Pressable
                 accessibilityRole="button"
@@ -127,17 +183,43 @@ export function BotKnowledge(props: {
           </View>
         ))}
         {canSaveMemory ? (
-          <TextInput
-            accessibilityLabel={gt("Add something to remember")}
-            placeholder={gt("Add something to remember")}
-            placeholderTextColorClassName="accent-foreground-muted"
-            maxLength={BOT_MEMORY_MAX_LENGTH}
-            returnKeyType="done"
-            value={memoryDraft}
-            onChangeText={setMemoryDraft}
-            onSubmitEditing={() => void addMemory()}
-            className={FIELD_CLASS}
-          />
+          <View className="gap-2">
+            <TextInput
+              accessibilityLabel={gt("Add something to remember")}
+              placeholder={gt("Add something to remember")}
+              placeholderTextColorClassName="accent-foreground-muted"
+              maxLength={BOT_MEMORY_MAX_LENGTH}
+              returnKeyType="done"
+              value={memoryDraft}
+              onChangeText={setMemoryDraft}
+              onSubmitEditing={() => void addMemory()}
+              className={FIELD_CLASS}
+            />
+            {memoryDraft.trim() !== "" ? (
+              <>
+                <Text className="text-xs text-foreground-muted">{gt("Until (optional, UTC)")}</Text>
+                <TextInput
+                  accessibilityLabel={gt("Until (optional, UTC)")}
+                  placeholder={gt("YYYY-MM-DD")}
+                  placeholderTextColorClassName="accent-foreground-muted"
+                  autoCorrect={false}
+                  maxLength={10}
+                  returnKeyType="done"
+                  value={memoryExpiryDraft}
+                  onChangeText={setMemoryExpiryDraft}
+                  onSubmitEditing={() => void addMemory()}
+                  className={FIELD_CLASS}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  className="min-h-10 items-end justify-center px-2"
+                  onPress={() => void addMemory()}
+                >
+                  <Text className="font-t3-medium text-sm text-accent">{gt("Add memory")}</Text>
+                </Pressable>
+              </>
+            ) : null}
+          </View>
         ) : null}
       </View>
       <View className="gap-3 border-t border-border-subtle pt-3">

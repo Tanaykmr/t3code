@@ -51,7 +51,11 @@ const handlers = {
       const threadId = yield* callerThread;
       const knowledge = yield* BotKnowledgeService.BotKnowledgeService;
       return yield* knowledge
-        .rememberFromThread({ threadId, text: input.memory })
+        .rememberFromThread({
+          threadId,
+          text: input.memory,
+          ...(input.expiresOn === undefined ? {} : { expiresOn: input.expiresOn }),
+        })
         .pipe(Effect.mapError(toFailure));
     }),
   ),
