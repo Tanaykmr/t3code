@@ -21,7 +21,12 @@ import * as Cause from "effect/Cause";
 import { randomUUID } from "../../lib/utils";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { boardEnvironment } from "../../state/board";
-import { type AgentDrawStep, agentDrawCandidates, planAgentDraw } from "./agentDraw";
+import {
+  type AgentDrawStep,
+  agentDrawCandidates,
+  agentRunRecords,
+  planAgentDraw,
+} from "./agentDraw";
 import { type AgentDrawOverlay, createAgentDrawOverlay } from "./agentDrawOverlay";
 import {
   acknowledge,
@@ -56,6 +61,13 @@ const COALESCE_MS = 150;
 const OWN_MUTATIONS_KEPT = 64;
 /** Steps landing this close together share one editor update. */
 const LAND_WINDOW_MS = 100;
+
+export interface BoardIntroInput {
+  readonly effect: BoardDrawEffect;
+  readonly runId: string;
+  /** Epoch milliseconds on the server's clock, like each record's `updated`. */
+  readonly runStartedAt: number;
+}
 
 export interface BoardDrawInput {
   readonly effect: BoardDrawEffect;
@@ -121,7 +133,16 @@ function gestureIds(
 export class BoardController {
   private readonly session = createBoardSession();
   private api: ExcalidrawImperativeAPI | null = null;
-  private fitInitialScene = false;
+  /** What a newly mounted editor zooms to once it has a size, drawings still to land included. */
+  private fitInitialScene: ReadonlyArray<ExcalidrawElement> | null = null;
+  /** The agent batch that opened this editor, drawn once the overlay is mounted. */
+  private pendingIntro: {
+    readonly runId: string;
+    readonly steps: ReadonlyArray<AgentDrawStep>;
+    readonly records: ReadonlyArray<BoardElement>;
+  } | null = null;
+  /** The run whose opening batch was already drawn, so a remount in that run shows it at once. */
+  private introducedRun: string | null = null;
   private view: ReadyBoardView | null = null;
   private held: ReadonlySet<string> = new Set();
   /** The editor's image bytes, kept so unsent images still save after the panel closes. */
@@ -175,8 +196,11 @@ export class BoardController {
     for (const listener of this.listeners) listener();
   }
 
-  /** The scene a newly mounted editor starts from: committed records under local drafts. */
-  initialScene(view: ReadyBoardView) {
+  /**
+   * The scene a newly mounted editor starts from: committed records under local drafts. When an
+   * agent's drawing opened the board, records that run created are drawn in instead of shown.
+   */
+  initialScene(view: ReadyBoardView, intro?: BoardIntroInput) {
     const { session } = this;
     this.view = view;
     const seed = seedScene(session, {
@@ -185,10 +209,22 @@ export class BoardController {
       orderRevision: view.board.orderRevision,
       viewBackgroundColor: view.settings.viewBackgroundColor,
     });
-    const elements = asEditorElements(seed.elements);
-    this.fitInitialScene = elements.some((element) => !element.isDeleted);
+    const restored = asEditorElements(seed.elements);
+    const visible = restored.filter((element) => !element.isDeleted);
+    this.fitInitialScene = visible.length > 0 ? visible : null;
+    if (!this.revealActive) {
+      this.pendingIntro = null;
+      this.revealing = new Set();
+      this.planIntro(view, intro);
+    }
+    const elements = restored.filter((element) => !this.revealing.has(element.id));
     const stamps = new Map(elements.map((element) => [element.id, editorStamp(element)]));
-    markApplied(session, seed.canonical, stamps, view.board);
+    markApplied(
+      session,
+      seed.canonical.filter((record) => !this.revealing.has(record.id)),
+      stamps,
+      view.board,
+    );
     for (const record of seed.acknowledged) {
       session.baseline.set(record.id, stamps.get(record.id) ?? editorStamp(record));
     }
@@ -212,14 +248,44 @@ export class BoardController {
     if (cached.length > 0) api.addFiles(cached);
     this.sync();
     if (hasUnsavedWork(this.session) && this.flushTimer === null) this.send();
+    if (this.overlayHost !== null) this.beginIntro();
   };
 
+  /** The editor may attach before or after its overlay mounts; the intro starts with both. */
   setOverlayHost(host: HTMLElement | null) {
     this.overlayHost = host;
+    this.beginIntro();
+  }
+
+  private beginIntro() {
+    const intro = this.pendingIntro;
+    if (intro === null || this.api === null) return;
+    this.pendingIntro = null;
+    this.introducedRun = intro.runId;
+    this.beginReveal(this.api, intro.steps, intro.records);
+  }
+
+  private planIntro(view: ReadyBoardView, intro: BoardIntroInput | undefined) {
+    if (
+      intro === undefined ||
+      intro.effect === "off" ||
+      intro.runId === this.introducedRun ||
+      document.visibilityState === "hidden"
+    ) {
+      return;
+    }
+    const records = agentRunRecords(view.elements, intro.runStartedAt).filter(
+      (record) => !this.session.drafts.has(record.id),
+    );
+    const steps = planAgentDraw(intro.effect, records);
+    if (steps.length === 0) return;
+    this.revealing = new Set(steps.map((step) => step.id));
+    this.pendingIntro = { runId: intro.runId, steps, records };
   }
 
   detach() {
-    this.stopReveal();
+    // A drawing that has not started yet survives React remounting the editor's effects.
+    if (this.revealActive) this.stopReveal();
     this.api = null;
     this.overlayHost = null;
     this.held = new Set();
@@ -257,6 +323,14 @@ export class BoardController {
     if (steps.length === 0) return;
     // A newer batch lands the rest of the previous one at once; the caller repaints after.
     this.stopReveal();
+    this.beginReveal(api, steps, candidates);
+  }
+
+  private beginReveal(
+    api: ExcalidrawImperativeAPI,
+    steps: ReadonlyArray<AgentDrawStep>,
+    candidates: ReadonlyArray<BoardElement>,
+  ) {
     this.revealing = new Set(steps.map((step) => step.id));
     this.revealSteps = steps.toSorted((a, b) => a.endMs - b.endMs);
     const startedAt = performance.now();
@@ -318,7 +392,11 @@ export class BoardController {
 
   /** Ends the drawing effect; records it was holding land on the next repaint. */
   private stopReveal() {
-    if (!this.revealActive) return;
+    this.pendingIntro = null;
+    if (!this.revealActive) {
+      this.revealing = new Set();
+      return;
+    }
     this.revealActive = false;
     if (this.revealTimer !== null) window.clearTimeout(this.revealTimer);
     this.revealTimer = null;
@@ -336,14 +414,14 @@ export class BoardController {
     input: { readonly composing: boolean; readonly canEdit: boolean },
   ) {
     if (
-      this.fitInitialScene &&
+      this.fitInitialScene !== null &&
       this.api !== null &&
       !appState.isLoading &&
-      appState.width > 0 &&
-      elements.some((element) => !element.isDeleted)
+      appState.width > 0
     ) {
-      this.fitInitialScene = false;
-      this.api.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.82 });
+      const fit = this.fitInitialScene;
+      this.fitInitialScene = null;
+      this.api.scrollToContent(fit, { fitToViewport: true, viewportZoomFactor: 0.82 });
     }
     // A remounted editor starts without the bytes of images that are still unsent.
     this.files = { ...this.files, ...files };

@@ -60,6 +60,21 @@ export function agentDrawCandidates(input: {
   );
 }
 
+/**
+ * Records the agent's run created or changed, for a board its drawing just opened: the editor
+ * mounts from a snapshot, so the batch that opened it is told apart by each record's
+ * server-stamped `updated` time against the run's start on the same clock.
+ */
+export function agentRunRecords(
+  elements: ReadonlyArray<BoardElement>,
+  runStartedAt: number,
+): ReadonlyArray<BoardElement> {
+  return elements.filter(
+    (element) =>
+      !element.isDeleted && typeof element.updated === "number" && element.updated >= runStartedAt,
+  );
+}
+
 /** When each element of a batch starts and lands; elements without a step appear at once. */
 export function planAgentDraw(
   effect: BoardDrawEffect,

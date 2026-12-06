@@ -5,6 +5,7 @@ import {
   AGENT_DRAW_BUDGET_MS,
   AGENT_DRAW_MAX_ANIMATED,
   agentDrawCandidates,
+  agentRunRecords,
   planAgentDraw,
   resolveBoardDrawEffect,
 } from "./agentDraw";
@@ -71,6 +72,18 @@ describe("agentDrawCandidates", () => {
   it("leaves edits to shown records and deletions alone", () => {
     const next = view([element("1"), element("2", "rectangle", true)], new Set(["1", "2"]));
     expect(candidates(next, { shown: ["1"] })).toEqual([]);
+  });
+});
+
+describe("agentRunRecords", () => {
+  it("picks the live records the current run stamped, for a board its drawing opened", () => {
+    const records = [
+      { ...element("old"), updated: 100 },
+      { ...element("new"), updated: 2_000 },
+      { ...element("gone", "rectangle", true), updated: 2_000 },
+      element("unstamped"),
+    ];
+    expect(agentRunRecords(records, 1_000).map((record) => record.id)).toEqual(["new"]);
   });
 });
 

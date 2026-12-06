@@ -8,6 +8,7 @@ import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useLocale } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { agentOpenedBoardRun } from "../../openThreadBoard";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { boardEnvironment } from "../../state/board";
@@ -132,9 +133,17 @@ function BoardEditor(props: {
   const drawSetting = useClientSettings((settings) => settings.boardDrawEffect);
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const drawEffect = resolveBoardDrawEffect(drawSetting, { reducedMotion });
-  const agentActive = (useQuietThreadShell(threadRef)?.runtime?.activeRunId ?? null) !== null;
+  const runtime = useQuietThreadShell(threadRef)?.runtime ?? null;
+  const agentActive = (runtime?.activeRunId ?? null) !== null;
   const [initialData] = useState(() => {
-    const scene = controller.initialScene(view);
+    const runId = runtime?.activeRunId ?? null;
+    const runStartedAt = Date.parse(runtime?.activityStartedAt ?? "");
+    // A board the agent's live drawing just opened draws that first batch in too.
+    const intro =
+      runId !== null && agentOpenedBoardRun(threadRef) === runId && Number.isFinite(runStartedAt)
+        ? { effect: drawEffect, runId, runStartedAt }
+        : undefined;
+    const scene = controller.initialScene(view, intro);
     const libraryItems = readLibrary();
     return {
       elements: scene.elements,

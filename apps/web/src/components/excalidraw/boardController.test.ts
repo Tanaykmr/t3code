@@ -349,6 +349,48 @@ describe("boardController agent drawing", () => {
       board.detach();
     }));
 
+  it("draws in the batch whose live reveal opened the board, once per run", () =>
+    withDom(async () => {
+      const board = boardController("intro", target("intro"));
+      const view = {
+        ...ready("intro"),
+        elements: [
+          { ...shape("0"), updated: 100 },
+          { ...shape("1"), updated: 2_000 },
+        ],
+      };
+      const intro = { effect: "stagger", runId: "run", runStartedAt: 1_000 } as const;
+      // React development mode runs the initializer and the mount effect twice.
+      board.initialScene(view, intro);
+      let elements: ReadonlyArray<ExcalidrawElement> = board.initialScene(view, intro).elements;
+      expect(elements.map((element) => element.id)).toEqual(["0"]);
+      const api = {
+        ...retryingEditor(),
+        getSceneElementsIncludingDeleted: () => elements,
+      };
+      api.updateScene.mockImplementation(
+        (scene: { elements?: ReadonlyArray<ExcalidrawElement> }) => {
+          elements = scene.elements ?? elements;
+        },
+      );
+      // The overlay mounts before the editor attaches here; either order starts the drawing.
+      board.setOverlayHost({} as HTMLElement);
+      board.detach();
+      board.setOverlayHost({} as HTMLElement);
+      board.attach(api as unknown as ExcalidrawImperativeAPI);
+      board.setView(view, { effect: "stagger", agentActive: true });
+      expect(overlay.create).not.toHaveBeenCalled();
+      expect(elements.map((element) => element.id)).toEqual(["0"]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(elements.map((element) => element.id)).toEqual(["0", "1"]);
+      board.detach();
+      // Reopening the board later in the same run shows everything at once.
+      expect(board.initialScene(view, intro).elements.map((element) => element.id)).toEqual([
+        "0",
+        "1",
+      ]);
+    }));
+
   it("skips the effect while the page is hidden", () =>
     withDom(() => {
       visibility = "hidden";
