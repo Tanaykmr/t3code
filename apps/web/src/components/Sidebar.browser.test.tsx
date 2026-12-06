@@ -480,6 +480,60 @@ describe("sidebar thread menu", () => {
   });
 });
 
+describe("sidebar Working section", () => {
+  it("hides the open thread when Working is collapsed", async () => {
+    using stack = new DisposableStack();
+    const settings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(settings));
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    const storageKey = "t3code:sidebar:working-expanded";
+    stack.defer(() => localStorage.removeItem(storageKey));
+    localStorage.setItem(storageKey, "true");
+    const activeProject = project("active");
+    const shell = threadShell(activeProject.id, 20);
+    const thread = {
+      ...shell,
+      runtime: {
+        status: "preparing" as const,
+        activeRunId: null,
+        providerInstanceId: shell.providerInstanceId,
+        providerName: null,
+        lastError: null,
+        updatedAt: shell.updatedAt,
+      },
+    };
+    const threadRef = { environmentId: thread.environmentId, threadId: thread.id };
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn(),
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const working = screen.getByTestId("sidebar-working-shelf-toggle");
+    const row = screen.getByTestId("sidebar-row-card").filter({ hasText: thread.title });
+    await expect.element(working).toHaveAttribute("aria-expanded", "true");
+    await expect.element(row).toBeVisible();
+    await userEvent.click(working);
+    await expect.element(working).toHaveAttribute("aria-expanded", "false");
+    await expect.element(row).not.toBeInTheDocument();
+    await userEvent.click(working);
+    await expect.element(working).toHaveAttribute("aria-expanded", "true");
+    await expect.element(row).toBeVisible();
+  });
+});
+
 describe("sidebar settled pagination", () => {
   it("keeps the viewport in place when showing more settled threads", async () => {
     using stack = new DisposableStack();

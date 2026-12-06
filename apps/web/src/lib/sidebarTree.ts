@@ -1,15 +1,15 @@
 const ROW = "[data-sidebar-row]";
 
 /** Ref callback for a sidebar list; installs its keyboard navigation and returns its cleanup. */
-export function attachSidebarTree(element: HTMLElement | null) {
-  return element ? installSidebarTree(element) : undefined;
+export function attachSidebarTree(element: HTMLElement | null, rootRowId?: string) {
+  return element ? installSidebarTree(element, rootRowId) : undefined;
 }
 
 /**
  * Arrow keys move focus between rows without opening them, as in VS Code's list commands.
  * Rows stay ordinary buttons in the Tab order so screen readers can browse the list.
  */
-export function installSidebarTree(root: HTMLElement) {
+export function installSidebarTree(root: HTMLElement, rootRowId?: string) {
   let focusedId: string | undefined;
   let focusedParent: string | undefined;
   let focusedIndex = -1;
@@ -24,6 +24,8 @@ export function installSidebarTree(root: HTMLElement) {
   };
   const visibleRows = () =>
     Array.from(root.querySelectorAll<HTMLElement>(ROW)).filter(isVisibleRow);
+  const parentOf = (row: HTMLElement) =>
+    row.dataset.sidebarParent ?? (row.dataset.sidebarRow !== rootRowId ? rootRowId : undefined);
 
   const ownerRow = (element: HTMLElement) => {
     const row = element.closest<HTMLElement>(ROW);
@@ -75,7 +77,7 @@ export function installSidebarTree(root: HTMLElement) {
     const row = ownerRow(event.target);
     if (!row) return;
     focusedId = row.dataset.sidebarRow;
-    focusedParent = row.dataset.sidebarParent;
+    focusedParent = parentOf(row);
     focusedIndex = visibleRows().indexOf(row);
   };
   const onKeyDown = (event: KeyboardEvent) => {
@@ -124,17 +126,11 @@ export function installSidebarTree(root: HTMLElement) {
         break;
       case "ArrowRight":
         if (row.getAttribute("aria-expanded") === "false") row.click();
-        else
-          target = rows.find(
-            (candidate) => candidate.dataset.sidebarParent === row.dataset.sidebarRow,
-          );
+        else target = rows.find((candidate) => parentOf(candidate) === row.dataset.sidebarRow);
         break;
       case "ArrowLeft":
         if (row.getAttribute("aria-expanded") === "true") row.click();
-        else
-          target = rows.find(
-            (candidate) => candidate.dataset.sidebarRow === row.dataset.sidebarParent,
-          );
+        else target = rows.find((candidate) => candidate.dataset.sidebarRow === parentOf(row));
         break;
       // Row handlers own Enter, Space, F2 rename, and the context menu.
       default:
