@@ -13211,5 +13211,8 @@
   "e8c274230ef8799d": "Last run was quiet",
   "c922f12e79b2272c": "Open on board",
   "939bec68129c3765": "Could not open on board",
-  "241bb596750135a5": "Open on board (replaces the current drawing)"
+  "241bb596750135a5": "Open on board (replaces the current drawing)",
+  "d00926ed83d2efda": "Could not connect to {name}",
+  "2a136e8f07224cef": "Connected to {name}",
+  "c08b4e63557a5793": "Start threads on it from the environment picker."
 }

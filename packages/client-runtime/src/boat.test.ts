@@ -13,6 +13,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   boatCost,
   boatKeyRouteIsPrivate,
+  boatOffersKeySetup,
   boatRequestAnswered,
   boatRows,
   createBoatAutoConnect,
@@ -248,6 +249,28 @@ describe("Boat connect", () => {
       row.server.managedId === "boat_failed" ? { ...row, connectable: true } : row,
     );
     expect(auto.take(recovered).map((row) => row.server.managedId)).toEqual([]);
+  });
+});
+
+describe("boatOffersKeySetup", () => {
+  it("skips key setup on a guest of another controller until it has its own key", () => {
+    const guest = {
+      environmentId: EnvironmentId.make("env-guest"),
+      snapshot: { ...snapshot, account: { status: "missing" as const, label: null }, servers: [] },
+    };
+    const controllers = [{ snapshot }, guest];
+    expect(boatOffersKeySetup(guest, controllers)).toBe(false);
+    expect(
+      boatOffersKeySetup(
+        {
+          ...guest,
+          snapshot: { ...guest.snapshot, account: { status: "configured", label: "me" } },
+        },
+        controllers,
+      ),
+    ).toBe(true);
+    expect(boatOffersKeySetup({ environmentId: CONTROLLER, snapshot }, controllers)).toBe(true);
+    expect(boatOffersKeySetup(guest, [guest])).toBe(true);
   });
 });
 

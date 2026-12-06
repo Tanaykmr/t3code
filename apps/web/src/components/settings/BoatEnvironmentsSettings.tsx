@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type BoatAction,
   boatKeyRouteIsPrivate,
+  boatOffersKeySetup,
   boatRequestAnswered,
   BOAT_TTL_CHOICES_SECONDS,
   type BoatRow,
@@ -152,25 +153,29 @@ function useBoatConnect() {
   });
   const connect = useAtomCommand(connectPairing, { reportFailure: false });
   return async (row: BoatRow) => {
-    const failed = (result: Parameters<typeof squashAtomCommandFailure>[0]) => {
-      if (isAtomCommandInterrupted(result)) return;
+    const failed = (error: unknown) =>
       toastManager.add({
         type: "error",
         title: gt("Could not connect to {name}", { name: row.server.displayName }),
-        description: String(squashAtomCommandFailure(result)),
+        description: String(error),
       });
-    };
     const paired = await pair({
       environmentId: row.controllerEnvironmentId,
       input: { managedId: row.server.managedId },
     });
-    if (paired._tag === "Failure") return failed(paired);
+    if (paired._tag === "Failure") {
+      if (!isAtomCommandInterrupted(paired)) failed(squashAtomCommandFailure(paired));
+      return;
+    }
     const connected = await connect({
       host: paired.value.origin,
       pairingCode: paired.value.credential,
       expectedEnvironmentId: paired.value.environmentId,
     });
-    if (connected._tag === "Failure") return failed(connected);
+    if (connected._tag === "Failure") {
+      if (!isAtomCommandInterrupted(connected)) failed(squashAtomCommandFailure(connected));
+      return;
+    }
     toastManager.add({
       type: "success",
       title: gt("Connected to {name}", { name: row.server.displayName }),
@@ -578,14 +583,18 @@ export function BoatEnvironmentsSettings({
   if (controllers.length === 0) return null;
   return (
     <SettingsSection id="boat-environments" title={gt("Boat machines")}>
-      {controllers.map(({ environment, snapshot }) => (
-        <BoatKeyRow
-          key={`key:${environment.environmentId}`}
-          environment={environment}
-          snapshot={snapshot}
-          canManage={manageable.has(environment.environmentId)}
-        />
-      ))}
+      {controllers
+        .filter(({ environment, snapshot }) =>
+          boatOffersKeySetup({ environmentId: environment.environmentId, snapshot }, controllers),
+        )
+        .map(({ environment, snapshot }) => (
+          <BoatKeyRow
+            key={`key:${environment.environmentId}`}
+            environment={environment}
+            snapshot={snapshot}
+            canManage={manageable.has(environment.environmentId)}
+          />
+        ))}
       {rows.map((row) => (
         <BoatRowView key={row.key} row={row} nowMs={nowMs} renderSavedGuest={renderSavedGuest} />
       ))}

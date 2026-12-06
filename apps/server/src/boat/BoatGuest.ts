@@ -7,9 +7,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
+import { FetchHttpClient, HttpClient } from "effect/http";
 
-import { BoatApi, BoatBootstrapError, BoatGuestBootstrap, type BoatKey } from "./BoatApi.ts";
+import {
+  BoatApi,
+  type BoatApiError,
+  BoatBootstrapError,
+  BoatGuestBootstrap,
+  type BoatKey,
+} from "./BoatApi.ts";
 import {
   generateSealKeyPair,
   openSealed,
@@ -71,6 +77,7 @@ id -u ${GUEST_USER} >/dev/null 2>&1 || useradd --create-home --home-dir ${GUEST_
 install -d -o ${GUEST_USER} -g ${GUEST_USER} -m 700 ${GUEST_BASE_DIR}
 if [ "$(cat ${versionDir}/.install-complete 2>/dev/null || true)" != "${release.sha256}" ]; then
   staging="$(mktemp -d ${INSTALL_ROOT}/versions/.staging-XXXXXX)"
+  chmod 755 "$staging"
   trap 'rm -rf "$staging"' EXIT
   curl -fsSL --proto '=https' --retry 3 --max-time 300 -o "$staging/archive.tar.gz" '${release.url}' >/dev/null 2>&1 || fail download
   [ "$(sha256sum "$staging/archive.tar.gz" | cut -d' ' -f1)" = "${release.sha256}" ] || fail checksum
@@ -176,12 +183,23 @@ function guestOriginFromHostedUrl(url: string): string | null {
   return parsed.origin;
 }
 
-const DescriptorIdentity = Schema.Struct({ environmentId: EnvironmentId });
+const decodeIdentity = Schema.decodeUnknownEffect(Schema.Struct({ environmentId: EnvironmentId }));
 const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
 const decodeEnvelope = Schema.decodeUnknownOption(Schema.fromJsonString(SealedEnvelope));
 const decodeCredential = Schema.decodeUnknownOption(Schema.fromJsonString(SealedPairingCredential));
 
 const failed = (step: string) => new BoatBootstrapError({ reason: "failed", step });
+
+/** Only the fixed step code is logged; command output never is. */
+const logFailedStep = (error: BoatBootstrapError | BoatApiError) =>
+  error._tag === "BoatBootstrapError"
+    ? Effect.logWarning("Boat guest step failed.").pipe(
+        Effect.annotateLogs({
+          "boat.guest.reason": error.reason,
+          "boat.guest.step": error.step ?? "",
+        }),
+      )
+    : Effect.void;
 
 const make = Effect.fn("BoatGuest.make")(function* (release: BoatGuestRelease) {
   const api = yield* BoatApi;
@@ -194,9 +212,10 @@ const make = Effect.fn("BoatGuest.make")(function* (release: BoatGuestRelease) {
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
       Effect.flatMap((response) =>
         response.status === 200
-          ? HttpClientResponse.schemaBodyJson(DescriptorIdentity)(response)
+          ? response.json.pipe(Effect.mapError(() => failed("route")))
           : Effect.fail(failed("route")),
       ),
+      Effect.flatMap(decodeIdentity),
       Effect.timeout(Duration.seconds(10)),
       Effect.mapError(() => failed("route")),
       Effect.scoped,
@@ -232,7 +251,7 @@ const make = Effect.fn("BoatGuest.make")(function* (release: BoatGuestRelease) {
       return yield* new BoatBootstrapError({ reason: "identity-mismatch", step: "route" });
     }
     return { environmentId: environmentId.value, origin };
-  });
+  }, Effect.tapError(logFailedStep));
 
   const pair = Effect.fn("BoatGuest.pair")(function* (input: {
     readonly key: BoatKey;
@@ -262,7 +281,7 @@ const make = Effect.fn("BoatGuest.make")(function* (release: BoatGuestRelease) {
       return yield* failed("pair-expired");
     }
     return { credential: payload.value.credential, expiresAt: payload.value.expiresAt };
-  });
+  }, Effect.tapError(logFailedStep));
 
   return BoatGuestBootstrap.of({ available: true, ensure, pair });
 });

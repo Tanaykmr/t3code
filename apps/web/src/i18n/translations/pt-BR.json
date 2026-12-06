@@ -13202,5 +13202,8 @@
   "e8c274230ef8799d": "A última execução não enviou um relatório",
   "c922f12e79b2272c": "Abrir no quadro",
   "939bec68129c3765": "Não foi possível abrir no quadro",
-  "241bb596750135a5": "Abrir no quadro (substitui o desenho atual)"
+  "241bb596750135a5": "Abrir no quadro (substitui o desenho atual)",
+  "d00926ed83d2efda": "Não foi possível conectar a {name}",
+  "2a136e8f07224cef": "Conectado a {name}",
+  "c08b4e63557a5793": "Inicie threads nele pelo seletor de ambientes."
 }

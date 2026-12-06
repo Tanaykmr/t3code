@@ -13209,5 +13209,8 @@
   "e8c274230ef8799d": "Den senaste körningen skickade ingen rapport",
   "c922f12e79b2272c": "Öppna på ritytan",
   "939bec68129c3765": "Det gick inte att öppna på ritytan",
-  "241bb596750135a5": "Öppna på ritytan (ersätter den aktuella ritningen)"
+  "241bb596750135a5": "Öppna på ritytan (ersätter den aktuella ritningen)",
+  "d00926ed83d2efda": "Det gick inte att ansluta till {name}",
+  "2a136e8f07224cef": "Ansluten till {name}",
+  "c08b4e63557a5793": "Starta trådar på den från miljöväljaren."
 }

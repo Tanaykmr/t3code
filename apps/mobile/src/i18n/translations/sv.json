@@ -5876,5 +5876,6 @@
   "f8834c10f2f6ffca": "Visar maskinåtgärder",
   "0e5a64d21655b51d": "Om du vill använda en färdighet uttryckligen, börja ditt meddelande med {command}.",
   "ddfbde0a22e9460f": "Beskrivning av färdighet (valfritt)",
-  "e8c274230ef8799d": "Den senaste körningen skickade ingen rapport"
+  "e8c274230ef8799d": "Den senaste körningen skickade ingen rapport",
+  "d00926ed83d2efda": "Det gick inte att ansluta till {name}"
 }

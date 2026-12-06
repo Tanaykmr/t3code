@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  BoatManagedId,
   BoatOperationReceipt,
   BoatRequestId,
   type BoatSnapshot,
@@ -436,6 +437,38 @@ describe("BoatService", () => {
       expect(fake.calls).not.toContain("bootstrap");
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect(
+    "pairs only a running machine's verified guest, and never publishes the credential",
+    () => {
+      const { layer, fake } = setup();
+      return Effect.gen(function* () {
+        const boat = yield* BoatService.BoatService;
+        yield* configure;
+        const { managedId } = yield* createSmall;
+        yield* settle;
+        const paired = yield* boat.pair({ managedId });
+        expect(paired).toMatchObject({
+          environmentId: "env-guest-1",
+          origin: "https://bx_22222221.fake.boat.dev",
+          credential: "fake-pairing-bx_22222221",
+        });
+        expect(JSON.stringify(yield* snapshot)).not.toContain(paired.credential);
+
+        fake.failNext("pair", new BoatApiError({ category: "unavailable" }));
+        expect((yield* Effect.flip(boat.pair({ managedId }))).code).toBe("provider-unavailable");
+        fake.failNext("pair", new BoatApiError({ category: "rejected" }));
+        expect((yield* Effect.flip(boat.pair({ managedId }))).code).toBe("pairing-failed");
+
+        yield* boat.stop({ requestId: requestId(), managedId });
+        yield* settle;
+        expect((yield* Effect.flip(boat.pair({ managedId }))).code).toBe("invalid-state");
+        expect(
+          (yield* Effect.flip(boat.pair({ managedId: BoatManagedId.make("boat_missing") }))).code,
+        ).toBe("not-found");
+      }).pipe(Effect.provide(layer));
+    },
+  );
 
   it.effect("stops, resumes the same guest, and deletes only a stopped machine", () => {
     const { layer, fake } = setup();

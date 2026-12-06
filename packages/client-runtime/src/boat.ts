@@ -336,6 +336,20 @@ export function createBoatCreateJournal(
 export const BOAT_TTL_CHOICES_SECONDS = [3600, 2 * 3600, 4 * 3600, 8 * 3600] as const;
 
 /**
+ * Whether to offer key setup on a controller. A Boat guest reports the Boat capability too, but
+ * offering it a key of its own beside the machine's row only confuses, until it has one.
+ */
+export function boatOffersKeySetup(
+  controller: { readonly environmentId: EnvironmentId; readonly snapshot: BoatSnapshot },
+  controllers: ReadonlyArray<{ readonly snapshot: BoatSnapshot }>,
+): boolean {
+  if (controller.snapshot.account.status !== "missing") return true;
+  return !controllers.some(({ snapshot }) =>
+    snapshot.servers.some((server) => server.guestEnvironmentId === controller.environmentId),
+  );
+}
+
+/**
  * Machines this device created while it stays open. Each is connected once, as soon as its row
  * becomes connectable; anything else uses the row's Connect action. Nothing is persisted.
  */

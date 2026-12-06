@@ -13202,5 +13202,8 @@
   "e8c274230ef8799d": "La dernière exécution n’a envoyé aucun rapport",
   "c922f12e79b2272c": "Ouvrir sur le tableau",
   "939bec68129c3765": "Impossible d’ouvrir sur le tableau",
-  "241bb596750135a5": "Ouvrir sur le tableau (remplace le dessin actuel)"
+  "241bb596750135a5": "Ouvrir sur le tableau (remplace le dessin actuel)",
+  "d00926ed83d2efda": "Impossible de se connecter à {name}",
+  "2a136e8f07224cef": "Connecté à {name}",
+  "c08b4e63557a5793": "Démarrez-y des fils depuis le sélecteur d’environnement."
 }

@@ -13197,5 +13197,8 @@
   "e8c274230ef8799d": "La última ejecución no envió un informe",
   "c922f12e79b2272c": "Abrir en el tablero",
   "939bec68129c3765": "No se pudo abrir en el tablero",
-  "241bb596750135a5": "Abrir en el tablero (reemplaza el dibujo actual)"
+  "241bb596750135a5": "Abrir en el tablero (reemplaza el dibujo actual)",
+  "d00926ed83d2efda": "No se pudo conectar con {name}",
+  "2a136e8f07224cef": "Conectado a {name}",
+  "c08b4e63557a5793": "Inicia hilos en él desde el selector de entornos."
 }
