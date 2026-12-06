@@ -4,6 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Random from "effect/Random";
 
+import { TALOS } from "../../../../scripts/lib/native-brand.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
 
@@ -11,6 +12,7 @@ import { makeComponentLogger } from "./DesktopObservability.ts";
 const { logInfo, logWarning } = makeComponentLogger("desktop-cli-shim");
 
 export const MARKER = "Written by T3 Code: runs the desktop app's bundled t3 CLI.";
+const TALOS_MARKER = `Written by ${TALOS.name}: runs the desktop app's bundled t3 CLI.`;
 
 const SERVER_ENTRY = "apps/server/dist/bin.mjs";
 
@@ -31,6 +33,7 @@ export const renderCliShim = (input: {
   readonly target: CliShimTarget;
   readonly shimPath: string;
   readonly t3Home: string;
+  readonly isTalos?: boolean;
 }) => {
   const { target } = input;
   if (target.kind === "windows") {
@@ -70,14 +73,14 @@ export const renderCliShim = (input: {
   }
   const header = [
     "#!/bin/sh",
-    `# ${MARKER}`,
+    `# ${input.isTalos ? TALOS_MARKER : MARKER}`,
     `export T3CODE_CLI_PATH=${shellWord(input.shimPath)}`,
     `home=${shellWord(input.t3Home)}`,
-    'export T3CODE_HOME="${T3CODE_HOME:-$home}"',
+    input.isTalos ? 'export T3CODE_HOME="$home"' : 'export T3CODE_HOME="${T3CODE_HOME:-$home}"',
     "export ELECTRON_RUN_AS_NODE=1",
     `app=${shellWord(target.kind === "appimage" ? target.appImage : target.executable)}`,
     'if [ ! -x "$app" ]; then',
-    `  echo "${MOVED}" >&2`,
+    `  echo "${input.isTalos ? MOVED.replace("T3 Code", TALOS.name) : MOVED}" >&2`,
     "  exit 127",
     "fi",
   ];
@@ -162,11 +165,17 @@ export const install = Effect.gen(function* () {
         }),
         onNone: () => ({ kind: "direct" as const, executable: process.execPath, entry }),
       });
-  const content = renderCliShim({ target, shimPath, t3Home: environment.baseDir });
+  const content = renderCliShim({
+    target,
+    shimPath,
+    t3Home: environment.baseDir,
+    isTalos: environment.isTalos,
+  });
+  const marker = environment.isTalos ? TALOS_MARKER : MARKER;
 
   return yield* Effect.gen(function* () {
     const existing = yield* fs.readFileString(shimPath).pipe(Effect.option);
-    if (Option.isSome(existing) && !existing.value.includes(MARKER)) {
+    if (Option.isSome(existing) && !existing.value.includes(marker)) {
       yield* logWarning("leaving a t3 launcher the app did not write", { shimPath });
       return Option.none<string>();
     }

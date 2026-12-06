@@ -1,10 +1,10 @@
-# TK Code: run my fork on Mac, iPhone and VPS
+# Talos: run my fork on Mac, iPhone and VPS
 
 A plain step-by-step guide for running this fork (Tanaykmr/t3code) on my own devices.
 
 **The big picture:** the VPS is the kitchen where the agents cook. The Mac app and the iPhone app are windows you look through. Tailscale is a private hallway that joins all three, so nothing has to be open to the internet.
 
-Checked against this repo on 29 Nov 2026 (commit `41291be`). If a command fails later, the source of truth is:
+For upstream build and connection details, see:
 
 - [docs/operations/00_development.md](./operations/00_development.md) (Mac build)
 - [apps/mobile/README.md](../apps/mobile/README.md) (iPhone build)
@@ -16,8 +16,8 @@ Checked against this repo on 29 Nov 2026 (commit `41291be`). If a command fails 
 
 On the **Mac**:
 
-1. **Xcode** from the App Store. Open it once and accept the license. Then run `xcode-select --install`.
-2. **Rust** (only needed for the DMG build): `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
+1. **macOS Tahoe 26 and Xcode 27** with the iOS 27 SDK. Open Xcode once, then run `sudo xcodebuild -license accept` and `sudo xcodebuild -runFirstLaunch`. Run `xcodebuild -version` to check that the full Xcode installation is selected.
+2. **Rust** (DMG only): `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`. Install [Homebrew](https://brew.sh/) and run `brew install cocoapods` for the iPhone build.
 3. **Vite+** (`vp`). It also brings the right Node version, so you don't install Node yourself:
    ```sh
    curl -fsSL https://vite.plus | bash
@@ -81,17 +81,17 @@ Think of this as filling the toolbox. It can take a few minutes the first time.
 vp run dev:desktop
 ```
 
-This opens a dev copy of the app. It keeps its data in `~/.t3/dev`, so it does **not** touch your real T3 Code's data. It is safe to run next to the real app.
+This opens **T3 Code (Dev)** from source. It uses `~/.t3/dev` by default (or the worktree's own `.t3`), not the official app's `~/.t3/userdata`. It is separate from both installed apps.
 
 ### Keep-it way (a real app you install)
 
 ```sh
-vp run dist:desktop:dmg:arm64
+T3CODE_NATIVE_BRAND=talos vp run dist:desktop:dmg:arm64
 ```
 
-The `.dmg` lands in the `release/` folder.
+Use `dist:desktop:dmg:x64` on an Intel Mac. Open `release/Talos-*.dmg` and drag **Talos.app** to Applications. This local build does not need a paid Apple developer account and has no update feed.
 
-**Careful:** until you do the rename in step 8, this DMG uses the same app ID (`com.t3tools.t3code`) as the real T3 Code. Installing it would fight with the real app. So use the quick way until you rename.
+Keep `T3CODE_NATIVE_BRAND=talos` in the command. Without it, the DMG still builds T3 Code and may replace the official app.
 
 ---
 
@@ -101,35 +101,27 @@ The iPhone app has native parts, so **Expo Go does not work**. You build it on t
 
 1. Plug in the iPhone. Unlock it and tap **Trust this computer**.
 2. On the iPhone, turn on **Settings → Privacy & Security → Developer Mode** (it asks to restart).
-3. In Xcode, go to **Settings → Accounts** and add your Apple ID.
-4. In the terminal:
+3. In Xcode, go to **Settings → Accounts** and add your Apple ID. If you don't have an **Apple Development** certificate, create one under **Manage Certificates** for your Personal Team. No project or target needs to be opened. The 10-character Team ID is the `OU` in that certificate's subject. If you have one development certificate, print it with:
+
+   ```sh
+   security find-certificate -c 'Apple Development' -p | openssl x509 -noout -subject -nameopt RFC2253
+   ```
+
+   If you have multiple certificates, inspect the one for your Personal Team in Keychain Access instead.
+
+4. Run `xcrun xctrace list devices` and copy your physical iPhone's UDID from the **Devices** section, not a simulator identifier.
+5. From the repo root, replace the two values below and build and install the standalone app:
 
    ```sh
    cd apps/mobile
+   T3CODE_IOS_TEAM_ID=YOURTEAMID T3CODE_MOBILE_UPDATES_ENABLED=0 vp run ios:talos YOUR_IPHONE_UDID
    ```
 
-5. Build a standalone app that doesn't need the Mac running afterwards:
+6. The first time it opens, the iPhone may say the developer isn't trusted. Go to **Settings → General → VPN & Device Management**, tap your Apple ID, then **Trust**.
 
-   **If you have a free Apple account (Personal Team):**
+The command uses `com.tanaykmr.talos` by default. If Apple says that ID isn't available to your team, set `T3CODE_IOS_BUNDLE_ID` to your own reverse-DNS ID on the same command. Use the same ID every time to update the installed app rather than creating a new one. The command works with a paid team's ID too, but still builds the Personal Team configuration; the upstream `ios:release` command is for T3's own identity.
 
-   ```sh
-   T3CODE_IOS_PERSONAL_TEAM=1 \
-   T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.tanaykmr.tkcode \
-   vp run ios:release
-   ```
-
-   **If you have a paid Apple Developer account:**
-
-   ```sh
-   vp run ios:release
-   ```
-
-   (You'll likely need to set your own team and bundle ID in Xcode the first time.)
-
-6. If it complains about CocoaPods, run `brew install cocoapods` and try again.
-7. The first time it opens, the iPhone may say the developer isn't trusted. Go to **Settings → General → VPN & Device Management**, tap your Apple ID, then **Trust**.
-
-**What the free account costs you:** no push notifications, no widgets, no share extension, no Sign in with Apple. Apple also makes the app **stop working after 7 days**, so you re-run step 5 each week. A paid account ($99/year) lasts a year and keeps those features.
+This build has no push notifications, widgets, share extension or Sign in with Apple, and cannot receive T3's Expo updates. Personal Team provisioning expires after **7 days**; repeat step 5 to keep using the app.
 
 ---
 
@@ -141,7 +133,7 @@ The VPS already has this fork at `/home/cto/t3code`. SSH in, then:
 cd /home/cto/t3code
 git pull origin main
 vp i
-vp run build:desktop
+vp run --filter t3 build
 ```
 
 This builds the server into `apps/server/dist/bin.mjs`. Below, that file is your `t3` command for the fork. To save typing, add a shortcut to `~/.bashrc`:
@@ -156,18 +148,15 @@ Then `source ~/.bashrc`.
 
 ## 6. Start the fork's server without clashing with real T3
 
-The real T3 on the VPS uses:
-
-- data folder `~/.t3`
-- port `3773`
-- Tailscale HTTPS port `443`
+The real T3 on lily runs as the `t3code.service` user service at `127.0.0.1:3773`, uses `~/.t3`, and is reachable through T3 Connect (`cloudflared`), not Tailscale. Install and sign in to Tailscale on lily before running the fork command below.
 
 So give the fork its **own data folder, own port and own Tailscale port**:
 
 ```sh
-tk serve \
+T3CODE_TELEMETRY_ENABLED=false tk serve \
   --base-dir ~/.tk-code \
   --port 3873 \
+  --no-browser \
   --tailscale-serve \
   --tailscale-serve-port 8443
 ```
@@ -182,7 +171,7 @@ sudo tailscale set --operator=$USER
 
 Never run the server as `root`.
 
-To keep it running after you log out, run it inside `tmux` (or `screen`), or set up a systemd service later.
+Never run `tk up` or `tk service` (or the fork's `t3 up` / `t3 service`) on lily: they use the official app's `t3code.service` unit name. To keep the foreground fork server running after logout, use `tmux` or `screen`.
 
 ---
 
@@ -196,7 +185,7 @@ tk pair --base-dir ~/.tk-code --tailscale --tailscale-serve-port 8443
 
 It prints a **QR code** and a **pairing link**. Treat both like passwords. Don't screenshot or paste them anywhere public.
 
-- **Mac:** open the pairing link. It opens in the desktop app (or add the environment in **Settings → Environments**).
+- **Mac:** paste the pairing link into **Settings → Environments** in Talos. Clicking a `t3code://` link is still handled by the official app, not Talos.
 - **iPhone:** in the app, add an environment and scan the QR code.
 
 Then pick the VPS environment in each app. Run `tk pair ...` again for each new device; each link works once.
@@ -209,34 +198,32 @@ T3 Connect is the official "link my devices" service. In a fresh clone it is **o
 
 ---
 
-## 8. Later: rename it to TK Code so it can sit next to real T3
+## 8. What stays separate
 
-Dev builds already install next to the real app as **"T3 Code Dev"**, with their own data. For a lasting **TK Code**, change these six things so nothing clashes:
+|                                               | Official T3 Code                                           | Talos                                                           |
+| --------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------- |
+| Mac app and bundle ID                         | T3 Code (Beta), `com.t3tools.t3code`                       | Talos, `com.tanaykmr.talos`                                     |
+| Mac state, Electron profile and Keychain name | `~/.t3/userdata`, `t3code-v2`, `T3 Code Beta Safe Storage` | `~/.talos/userdata`, `talos`, `Talos Safe Storage`              |
+| Mac CLI                                       | Official `t3` on PATH                                      | `~/.talos/bin/t3`; Talos does not install a shared `t3` on PATH |
+| iPhone app and default bundle ID              | T3 Code, `com.t3tools.t3code`                              | Talos, `com.tanaykmr.talos`                                     |
+| iPhone signing team                           | T3's team                                                  | Your `T3CODE_IOS_TEAM_ID`                                       |
+| OS pairing links                              | `t3code://`                                                | `talos://` on iPhone; paste the server pairing link on Mac      |
 
-| # | What | Where | Real T3 value | Example TK value |
-| - | ---- | ----- | ------------- | ---------------- |
-| 1 | App name | `productName` in `apps/desktop/package.json`, and `appName` in `apps/mobile/app.config.ts` | `T3 Code (Beta)` / `T3 Code` | `TK Code` |
-| 2 | Desktop app ID | `DESKTOP_APP_ID` in `scripts/build-desktop-artifact.ts` | `com.t3tools.t3code` | `com.tanaykmr.tkcode` |
-| 3 | iPhone bundle ID | `iosBundleIdentifier` in `apps/mobile/app.config.ts` (each variant) | `com.t3tools.t3code` | `com.tanaykmr.tkcode` |
-| 4 | Link scheme | `t3code://` (`scheme` in `apps/mobile/app.config.ts`, plus the desktop's protocol handler) | `t3code` | `tkcode` |
-| 5 | Data folder | `~/.t3` (see `apps/server/src/os-jank.ts`) | `~/.t3` | `~/.tk` |
-| 6 | Default port | `DEFAULT_PORT` in `apps/server/src/config.ts` | `3773` | `3873` |
+Talos keeps its own local backend state and picks another available port if the default is busy. On Mac the internal Electron origin is still `t3code://app`, but Talos does not register that scheme with macOS. Browser-based Clerk callback sign-in is not supported in local Talos builds; use direct pairing instead.
 
-Search the repo for each old value before changing it (`rg 'com.t3tools.t3code'`, `rg 't3code://'`, `rg '\.t3'`), because they show up in more than one place. Do the rename on its own branch so pulling from upstream stays manageable.
-
-Until then, the `--base-dir` and `--port` flags in step 6 already keep the VPS server separate.
+These commands are for personal builds. The icons still belong to T3. Before distributing a build, see [TRADEMARK.md](../TRADEMARK.md) and replace the protected branding.
 
 ---
 
 ## Quick cheat sheet
 
-| I want to... | Run |
-| ------------ | --- |
-| Get the code on the Mac | `git clone https://github.com/Tanaykmr/t3code.git tk-code && cd tk-code && vp i` |
-| Try the Mac app | `vp run dev:desktop` |
-| Build a Mac DMG | `vp run dist:desktop:dmg:arm64` (after renaming) |
-| Put it on the iPhone | `cd apps/mobile && T3CODE_IOS_PERSONAL_TEAM=1 T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.tanaykmr.tkcode vp run ios:release` |
-| Build the VPS server | `cd /home/cto/t3code && git pull && vp i && vp run build:desktop` |
-| Start the VPS server | `tk serve --base-dir ~/.tk-code --port 3873 --tailscale-serve --tailscale-serve-port 8443` |
-| Pair a device | `tk pair --base-dir ~/.tk-code --tailscale --tailscale-serve-port 8443` |
-| Get new T3 changes | `git fetch upstream && git merge upstream/main && git push origin main` |
+| I want to...            | Run                                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Get the code on the Mac | `git clone https://github.com/Tanaykmr/t3code.git tk-code && cd tk-code && vp i`                                                       |
+| Try the Mac app         | `vp run dev:desktop`                                                                                                                   |
+| Build a Mac DMG         | `T3CODE_NATIVE_BRAND=talos vp run dist:desktop:dmg:arm64`                                                                              |
+| Put it on the iPhone    | `cd apps/mobile && T3CODE_IOS_TEAM_ID=YOURTEAMID T3CODE_MOBILE_UPDATES_ENABLED=0 vp run ios:talos YOUR_IPHONE_UDID`                    |
+| Build the VPS server    | `cd /home/cto/t3code && git pull && vp i && vp run --filter t3 build`                                                                  |
+| Start the VPS server    | `T3CODE_TELEMETRY_ENABLED=false tk serve --base-dir ~/.tk-code --port 3873 --no-browser --tailscale-serve --tailscale-serve-port 8443` |
+| Pair a device           | `tk pair --base-dir ~/.tk-code --tailscale --tailscale-serve-port 8443`                                                                |
+| Get new T3 changes      | `git fetch upstream && git merge upstream/main && git push origin main`                                                                |

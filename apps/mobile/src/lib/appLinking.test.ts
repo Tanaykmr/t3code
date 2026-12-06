@@ -10,6 +10,11 @@ import {
 } from "./appLinking";
 
 describe("shouldHandleAppLink", () => {
+  it("handles Talos deep links without routing a bare launch URL", () => {
+    expect(shouldHandleAppLink("talos:///", false)).toBe(false);
+    expect(shouldHandleAppLink("talos://pair?pairingUrl=x", false)).toBe(true);
+  });
+
   it.each(["t3code://", "t3code:///", "t3code-dev://", "t3code-preview://"])(
     "ignores scheme-only URL %s",
     (url) => {

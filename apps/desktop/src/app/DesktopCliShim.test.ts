@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { type CliShimTarget, renderCliShim } from "./DesktopCliShim.ts";
+import { type CliShimTarget, MARKER, renderCliShim } from "./DesktopCliShim.ts";
 
 const directories: Array<string> = [];
 afterEach(() => {
@@ -40,6 +40,18 @@ const run = (shim: string, args: ReadonlyArray<string>, env: NodeJS.ProcessEnv =
 
 const REPORTER =
   '#!/bin/sh\necho "node=$ELECTRON_RUN_AS_NODE cli=$T3CODE_CLI_PATH home=$T3CODE_HOME appimage=$APPIMAGE"\nprintf "%s\\n" "$@"\nexit 3\n';
+
+it("keeps the Talos launcher pinned to its own home", () => {
+  const launcher = renderCliShim({
+    target: { kind: "direct", executable: "/Applications/Talos.app/Talos", entry: "server.mjs" },
+    shimPath: "/Users/alice/.talos/bin/t3",
+    t3Home: "/Users/alice/.talos",
+    isTalos: true,
+  });
+
+  expect(launcher).not.toContain(MARKER);
+  expect(launcher).toContain("home='/Users/alice/.talos'\nexport T3CODE_HOME=\"$home\"");
+});
 
 const fakeAppImage = (canMount = true, app = REPORTER) => {
   const root = tempRoot();
