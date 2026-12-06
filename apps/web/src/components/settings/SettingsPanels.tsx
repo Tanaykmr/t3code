@@ -73,6 +73,7 @@ import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettin
 import { SnoozePresetsRow } from "./SnoozePresetsSettings";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { managedTelemetryOffMessage, usePrimaryManagedPolicy } from "../../state/managedPolicy";
+import { desktopTelemetryDisabled } from "../../branding";
 import {
   getTextGenerationModelOptionsByInstance,
   resolveAppModelSelectionState,
@@ -2585,9 +2586,13 @@ export function AboutSettingsPanel() {
         <SettingsRow
           {...setting("privacy-policy")}
           description={
-            telemetryOff === undefined
-              ? gt("How we handle your data, including the anonymous usage data T3 Code collects.")
-              : gt("How we handle your data. {telemetryOff}", { telemetryOff })
+            desktopTelemetryDisabled()
+              ? undefined
+              : telemetryOff === undefined
+                ? gt(
+                    "How we handle your data, including the anonymous usage data T3 Code collects.",
+                  )
+                : gt("How we handle your data. {telemetryOff}", { telemetryOff })
           }
           control={
             <Button

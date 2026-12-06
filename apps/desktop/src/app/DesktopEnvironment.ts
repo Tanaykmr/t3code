@@ -112,6 +112,7 @@ export function resolveDesktopAppBranding(input: {
     baseName: input.isTalos ? TALOS.name : APP_BASE_NAME,
     stageLabel,
     displayName: input.isTalos ? TALOS.name : `${APP_BASE_NAME} (${stageLabel})`,
+    ...(input.isTalos && { telemetryDisabled: true as const }),
   };
 }
 

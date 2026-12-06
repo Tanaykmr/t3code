@@ -77,6 +77,7 @@ export const renderCliShim = (input: {
     `export T3CODE_CLI_PATH=${shellWord(input.shimPath)}`,
     `home=${shellWord(input.t3Home)}`,
     input.isTalos ? 'export T3CODE_HOME="$home"' : 'export T3CODE_HOME="${T3CODE_HOME:-$home}"',
+    ...(input.isTalos ? ["export T3CODE_TELEMETRY_ENABLED=false"] : []),
     "export ELECTRON_RUN_AS_NODE=1",
     `app=${shellWord(target.kind === "appimage" ? target.appImage : target.executable)}`,
     'if [ ! -x "$app" ]; then',

@@ -71,6 +71,7 @@ describe("DesktopEnvironment", () => {
 
       assert.equal(development.stateDir, "/Users/alice/.t3/dev");
       assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
+      assert.isUndefined(production.branding.telemetryDisabled);
     }),
   );
 
@@ -90,6 +91,7 @@ describe("DesktopEnvironment", () => {
         assert.equal(environment.baseDir, "/Users/alice/.talos");
         assert.equal(environment.stateDir, "/Users/alice/.talos/userdata");
         assert.equal(environment.branding.baseName, "Talos");
+        assert.isTrue(environment.branding.telemetryDisabled);
         assert.equal(environment.displayName, "Talos");
         assert.equal(environment.appUserModelId, "com.tanaykmr.talos");
         assert.equal(

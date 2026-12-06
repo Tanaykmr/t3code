@@ -51,6 +51,7 @@ it("keeps the Talos launcher pinned to its own home", () => {
 
   expect(launcher).not.toContain(MARKER);
   expect(launcher).toContain("home='/Users/alice/.talos'\nexport T3CODE_HOME=\"$home\"");
+  expect(launcher).toContain("export T3CODE_TELEMETRY_ENABLED=false");
 });
 
 const fakeAppImage = (canMount = true, app = REPORTER) => {

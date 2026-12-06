@@ -211,6 +211,8 @@ T3 Connect is the official "link my devices" service. In a fresh clone it is **o
 
 Talos keeps its own local backend state and picks another available port if the default is busy. On Mac the internal Electron origin is still `t3code://app`, but Talos does not register that scheme with macOS. Browser-based Clerk callback sign-in is not supported in local Talos builds; use direct pairing instead.
 
+Talos disables usage analytics for its Mac backend and turns off native diagnostics uploads on iPhone. A separately hosted server still controls its own analytics; use `T3CODE_TELEMETRY_ENABLED=false` as in step 6.
+
 These commands are for personal builds. The icons still belong to T3. Before distributing a build, see [TRADEMARK.md](../TRADEMARK.md) and replace the protected branding.
 
 ---

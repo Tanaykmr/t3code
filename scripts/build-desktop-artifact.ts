@@ -208,6 +208,11 @@ const getDefaultArch = Effect.fn("getDefaultArch")(function* (platform: typeof B
   return yield* getDefaultBuildArch(platform, config);
 });
 
+class InvalidNativeBrandError extends Schema.TaggedError<InvalidNativeBrandError>()(
+  "InvalidNativeBrandError",
+  { message: Schema.String },
+) {}
+
 export class MacPasskeySigningConfigurationResolutionError extends Schema.TaggedError<MacPasskeySigningConfigurationResolutionError>()(
   "MacPasskeySigningConfigurationResolutionError",
   {
@@ -3660,6 +3665,15 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   options: ResolvedBuildOptions,
 ) {
   const repoRoot = yield* RepoRoot;
+  const repoEnv = loadRepoEnv({ repoRoot });
+  const talosBrand = yield* Effect.try({
+    try: () => isTalosBuild(repoEnv.T3CODE_NATIVE_BRAND),
+    catch: (cause) =>
+      new InvalidNativeBrandError({
+        message: cause instanceof Error ? cause.message : String(cause),
+      }),
+  });
+  const isTalos = options.platform === "mac" && talosBrand;
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   const hostPlatform = yield* HostProcess.Platform;
@@ -3901,8 +3915,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   const stageProdResourcesDir = path.join(stageAppDir, "apps/desktop/prod-resources");
   yield* fs.copy(stageResourcesDir, stageProdResourcesDir);
 
-  const repoEnv = loadRepoEnv({ repoRoot });
-  const isTalos = options.platform === "mac" && isTalosBuild(repoEnv.T3CODE_NATIVE_BRAND);
   const configuredMacPasskeySigning =
     options.platform === "mac" && options.signed
       ? yield* Effect.try({

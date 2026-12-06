@@ -42,6 +42,7 @@ const state = vi.hoisted(() => ({
   refreshScan: vi.fn(),
   waitForProject: vi.fn(),
   cloud: false,
+  telemetryDisabled: false,
   auth: { isLoaded: true, isSignedIn: false, userId: null as string | null },
   linkState: null as unknown,
   linkError: null as string | null,
@@ -67,6 +68,10 @@ vi.mock(import("@t3tools/client-runtime/state/session"), async (original) => {
 vi.mock(import("../../cloud/publicConfig"), async (original) => ({
   ...(await original()),
   hasCloudPublicConfig: () => state.cloud,
+}));
+vi.mock(import("../../branding"), async (original) => ({
+  ...(await original()),
+  desktopTelemetryDisabled: () => state.telemetryDisabled,
 }));
 vi.mock(import("@clerk/react"), async (original) => ({
   ...(await original()),
@@ -328,6 +333,7 @@ async function mountWelcome() {
 // Returns the clock spy so each test can `using` it; the spy would otherwise outlive the test.
 function setup() {
   const now = vi.spyOn(Date, "now").mockReturnValue(NOW);
+  state.telemetryDisabled = false;
   state.sessions.clear();
   for (const id of [primaryId]) {
     state.sessions.set(
@@ -370,6 +376,13 @@ function setup() {
   localStorage.removeItem(welcomeImportSelectionKey(primaryId));
   return now;
 }
+
+it.each([false, true])("matches the telemetry notice to desktop opt-out=%s", async (disabled) => {
+  using _now = setup();
+  state.telemetryDisabled = disabled;
+  await using _screen = await mountWelcome();
+  expect(pageText().includes("T3 Code collects anonymous usage data")).toBe(!disabled);
+});
 
 it("rechecks after project creation and can retry its history without recreating the project", async () => {
   using _now = setup();
