@@ -79,6 +79,23 @@ export class DesktopCliCommand extends Context.Service<
 
 export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  if (environment.isTalos) {
+    const unavailable = Effect.fail(
+      new DesktopCliCommandError({ message: "Talos leaves the shared t3 command on PATH alone." }),
+    );
+    return DesktopCliCommand.of({
+      state: Effect.succeed({
+        supported: false,
+        installedPath: null,
+        onPath: false,
+        launcherPath: null,
+      }),
+      install: unavailable,
+      uninstall: unavailable,
+      addToPath: unavailable,
+      installOnFirstLaunch: Effect.void,
+    });
+  }
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   // Read the live env: shell discovery patches PATH after startup, and Windows variable

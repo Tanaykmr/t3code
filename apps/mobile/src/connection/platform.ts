@@ -191,6 +191,7 @@ const layerCapabilities = Layer.effectContext(
         }),
       ),
       Context.add(ClientCapabilities.AnalyticsDevice, {
+        disabled: Constants.expoConfig?.extra?.telemetryDisabled === true,
         id: storage.loadOrCreateAnalyticsDeviceId.pipe(Effect.option),
       }),
       Context.add(

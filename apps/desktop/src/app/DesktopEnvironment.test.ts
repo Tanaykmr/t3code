@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
+import { resolveUserDataPath } from "./DesktopUserData.ts";
 
 const defaultInput = {
   dirname: "/repo/apps/desktop/dist-electron",
@@ -70,6 +71,33 @@ describe("DesktopEnvironment", () => {
 
       assert.equal(development.stateDir, "/Users/alice/.t3/dev");
       assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
+      assert.isUndefined(production.branding.telemetryDisabled);
     }),
+  );
+
+  it.effect(
+    "keeps packaged Talos separate even when the shell points at the official T3 home",
+    () =>
+      Effect.gen(function* () {
+        const environment = yield* makeEnvironment(
+          {
+            isPackaged: true,
+            isTalos: true,
+            appPath: "/Applications/Talos.app/Contents/Resources/app.asar",
+          },
+          { T3CODE_HOME: "/Users/alice/.t3" },
+        );
+
+        assert.equal(environment.baseDir, "/Users/alice/.talos");
+        assert.equal(environment.stateDir, "/Users/alice/.talos/userdata");
+        assert.equal(environment.branding.baseName, "Talos");
+        assert.isTrue(environment.branding.telemetryDisabled);
+        assert.equal(environment.displayName, "Talos");
+        assert.equal(environment.appUserModelId, "com.tanaykmr.talos");
+        assert.equal(
+          yield* resolveUserDataPath(environment),
+          "/Users/alice/Library/Application Support/talos",
+        );
+      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodePath.layerPosix))),
   );
 });

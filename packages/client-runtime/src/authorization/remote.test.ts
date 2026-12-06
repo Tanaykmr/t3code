@@ -346,4 +346,35 @@ describe("remote environment authorization", () => {
       expect(url.toString()).not.toContain("device-1");
     }),
   );
+
+  it.effect("omits both owner hashes when the client disables analytics", () =>
+    Effect.gen(function* () {
+      const fetch = recordedFetch(
+        Response.json({ ticket: "ws-ticket", expiresAt: "2026-05-01T12:05:00.000Z" }),
+      );
+      const url = new URL(
+        yield* resolveRemoteWebSocketConnectionUrl({
+          wsBaseUrl: "wss://remote.example.com/",
+          httpBaseUrl: "https://remote.example.com/",
+          bearerToken: "bearer-token",
+        }).pipe(
+          provideRemoteHttp(fetch.fetchFn),
+          Effect.provideService(
+            ClientCapabilities.CloudSession,
+            ClientCapabilities.CloudSession.of({
+              identity: Effect.succeedSome({ accountId: "user_connect" }),
+              clerkToken: Effect.succeed("clerk-token"),
+            }),
+          ),
+          Effect.provideService(ClientCapabilities.AnalyticsDevice, {
+            disabled: true,
+            id: Effect.succeedSome("device-1"),
+          }),
+        ),
+      );
+
+      expect(url.searchParams.has("clientOwner")).toBe(false);
+      expect(url.searchParams.has("clientDevice")).toBe(false);
+    }),
+  );
 });

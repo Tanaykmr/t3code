@@ -65,10 +65,12 @@ const layerDesktopClerk = (
   },
   listeners = new Map<string, (...args: unknown[]) => void>(),
   stateDir = clerkStateDir,
+  isTalos = false,
 ) => {
   const environment = DesktopEnvironment.DesktopEnvironment.of({
     stateDir,
     isDevelopment,
+    isTalos,
     appDataDirectory: "/tmp/app-data",
     platform,
   } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
@@ -174,6 +176,29 @@ describe("DesktopClerk", () => {
       assert.strictEqual(createClerkBridgeMock.mock.calls[0]?.[0]?.storage, storageAdapter);
     },
   );
+
+  it.effect("does not register T3's OAuth protocol for Talos", () => {
+    const events: string[] = [];
+    storageMock.mockReturnValue(storageAdapter);
+    createClerkBridgeMock.mockReturnValue({ cleanup: vi.fn(), isPrimaryInstance: true });
+
+    return Effect.gen(function* () {
+      yield* Layer.build(
+        layerDesktopClerk(
+          false,
+          events,
+          "darwin",
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          true,
+        ),
+      );
+      assert.include(events, "setPath:userData:/tmp/app-data/talos");
+      assert.notProperty(createClerkBridgeMock.mock.calls[0]?.[0], "renderer");
+    });
+  });
 
   it.effect("keeps Clerk tokens under a relative state directory instead of userData", () => {
     storageMock.mockReturnValue(storageAdapter);

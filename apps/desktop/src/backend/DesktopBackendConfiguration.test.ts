@@ -65,6 +65,7 @@ function layerEnvironment(
     readonly appPath?: string;
     readonly dirname?: string;
     readonly isPackaged?: boolean;
+    readonly isTalos?: boolean;
     readonly devServerUrl?: string;
     readonly platform?: NodeJS.Platform;
     readonly resourcesPath?: string;
@@ -83,6 +84,7 @@ function layerEnvironment(
     appVersion: options?.appVersion ?? "1.2.3",
     appPath: options?.appPath ?? "/repo",
     isPackaged: options?.isPackaged ?? true,
+    isTalos: options?.isTalos ?? false,
     resourcesPath: options?.resourcesPath ?? "/missing/resources",
     runningUnderArm64Translation: false,
   }).pipe(
@@ -115,6 +117,7 @@ const withHarness = <A, E, R>(
     | DesktopBackendConfiguration.DesktopBackendConfiguration
   >,
   prepared = true,
+  options?: Parameters<typeof layerEnvironment>[1],
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -129,7 +132,7 @@ const withHarness = <A, E, R>(
           Layer.provideMerge(DesktopAppSettings.layerTest()),
           Layer.provideMerge(DesktopWslEnvironment.layerTest()),
           Layer.provideMerge(DesktopWslServerTree.layerTest()),
-          Layer.provideMerge(layerEnvironment(baseDir)),
+          Layer.provideMerge(layerEnvironment(baseDir, options)),
         ),
       ),
     );
@@ -251,6 +254,7 @@ describe("DesktopBackendConfiguration", () => {
         assert.isUndefined(first.env.T3CODE_PORT);
         assert.isUndefined(first.env.T3CODE_MODE);
         assert.isUndefined(first.env.T3CODE_DESKTOP_LAN_HOST);
+        assert.isUndefined(first.env.T3CODE_TELEMETRY_ENABLED);
 
         assert.equal(first.bootstrap.mode, "desktop");
         assert.equal(first.bootstrap.noBrowser, true);
@@ -276,6 +280,18 @@ describe("DesktopBackendConfiguration", () => {
           first.bootstrap.desktopBootstrapToken,
         );
       }),
+    ),
+  );
+
+  it.effect("starts the Talos backend with product telemetry disabled", () =>
+    withHarness(
+      Effect.gen(function* () {
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const config = yield* configuration.resolvePrimary;
+        assert.equal(config.env.T3CODE_TELEMETRY_ENABLED, "false");
+      }),
+      true,
+      { isTalos: true },
     ),
   );
 

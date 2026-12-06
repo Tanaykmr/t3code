@@ -120,6 +120,7 @@ function withProcessEnv<A, E, R>(
 function runShellEnvironment(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly platform: NodeJS.Platform;
+  readonly isTalos?: boolean;
   readonly userShell?: string;
   readonly stateDir?: string;
   readonly use?: (
@@ -138,6 +139,7 @@ function runShellEnvironment(input: {
       const stateDir = input.stateDir ?? (yield* fs.makeTempDirectoryScoped());
       return DesktopEnvironment.DesktopEnvironment.of({
         platform: input.platform,
+        isTalos: input.isTalos ?? false,
         stateDir,
         homeDirectory: "/test-home",
       } as DesktopEnvironment.DesktopEnvironment["Service"]);
@@ -184,6 +186,31 @@ function runShellEnvironment(input: {
 }
 
 describe("DesktopShellEnvironment", () => {
+  it.effect("does not let the login shell re-enable Talos telemetry", () =>
+    Effect.gen(function* () {
+      const env: NodeJS.ProcessEnv = {
+        PATH: "/usr/bin",
+        SHELL: "/bin/bash",
+        T3CODE_TELEMETRY_ENABLED: "true",
+      };
+      yield* runShellEnvironment({
+        env,
+        platform: "darwin",
+        isTalos: true,
+        userShell: "/bin/bash",
+        handler: () => envOutput({ PATH: "/shell/bin", T3CODE_TELEMETRY_ENABLED: "true" }),
+        use: (service) =>
+          Effect.gen(function* () {
+            assert.equal(env.T3CODE_TELEMETRY_ENABLED, "false");
+            assert.isTrue(yield* service.awaitDiscovery);
+            const snapshot = Option.getOrThrow(yield* Stream.runHead(service.updates));
+            assert.equal(snapshot.environment.T3CODE_TELEMETRY_ENABLED, "false");
+            return true;
+          }),
+      });
+    }),
+  );
+
   it.effect.each([
     { platform: "linux" as const, runtime: { APPDIR: "/opt/t3.AppDir/" }, scrub: true },
     { platform: "linux" as const, runtime: { APPIMAGE: "/opt/T3.AppImage" }, scrub: true },

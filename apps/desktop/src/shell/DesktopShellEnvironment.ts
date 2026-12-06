@@ -687,6 +687,7 @@ export const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const scope = yield* Scope.Scope;
   const env = process.env;
+  if (environment.isTalos) env.T3CODE_TELEMETRY_ENABLED = "false";
   const isLinuxAppImage =
     environment.platform === "linux" && (env.APPIMAGE !== undefined || env.APPDIR !== undefined);
   const appDir = env.APPDIR?.replace(/\/+$/u, "");

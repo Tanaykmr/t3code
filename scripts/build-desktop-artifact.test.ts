@@ -556,6 +556,37 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
+  it.effect("packages Talos without claiming T3's URL schemes or update feed", () =>
+    Effect.gen(function* () {
+      const config = yield* createBuildConfig(
+        "mac",
+        "dmg",
+        "0.0.33",
+        false,
+        true,
+        undefined,
+        undefined,
+        false,
+        "arm64",
+        true,
+      );
+      assert.equal(config.appId, "com.tanaykmr.talos");
+      assert.equal(config.productName, "Talos");
+      assert.equal(config.artifactName, "Talos-${version}-${arch}.${ext}");
+      assert.nestedPropertyVal(config, "dmg.title", "Talos 0.0.33 Installer");
+      assert.isNull(config.publish);
+      assert.deepStrictEqual((config.mac as { protocols: unknown }).protocols, [
+        { name: "Web site URL", schemes: ["http", "https"], role: "Viewer" },
+      ]);
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "pingdotgg/t3code" } }),
+        ),
+      ),
+    ),
+  );
+
   it.effect("names the Electron window class in the Linux desktop entry", () =>
     Effect.gen(function* () {
       const linux = yield* createBuildConfig(
