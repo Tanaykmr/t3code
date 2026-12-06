@@ -352,6 +352,7 @@ const SETTLED_TAIL_PAGE_COUNT = 25;
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+const THREADS_SECTION_ROW = "section:threads";
 
 const inboxReturns = createInboxReturnTracker();
 
@@ -543,9 +544,7 @@ function useSidebarThreads(input: {
   const visibleSnoozedThreads = snoozedShelfExpanded
     ? snoozedThreads
     : routeThreadOnly(snoozedThreads, shelfRouteThreadKey);
-  const visibleWorkingThreads = workingShelfExpanded
-    ? workingThreads
-    : routeThreadOnly(workingThreads, routeRowThreadKey);
+  const visibleWorkingThreads = workingShelfExpanded ? workingThreads : EMPTY_THREADS;
   const projectFolders =
     folderGroups === null
       ? null
@@ -1153,6 +1152,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? null
       : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads));
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
+  const [threadsCollapsed, setThreadsCollapsed] = useLocalStorage(
+    "t3code:sidebar-threads-collapsed",
+    false,
+    Schema.Boolean,
+  );
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
   const routeKeyInPlace = routeDraftThread?.promotedTo != null;
@@ -1776,15 +1780,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (listMotionRef.current === motion) listMotionRef.current = null;
       if (shiftGuardRef.current === shiftGuard) shiftGuardRef.current = null;
       if (threadListRef.current === node) threadListRef.current = null;
-    };
-  };
-
-  const attachTreeRef = (node: HTMLUListElement) => {
-    const detachMotion = attachListMotionRef(node);
-    const detachTree = attachSidebarTree(node);
-    return () => {
-      detachTree?.();
-      detachMotion();
     };
   };
 
@@ -3351,7 +3346,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         }
       >
-        <SidebarGroup className="flex-1" role="presentation">
+        <SidebarGroup className={isSearchingThreads ? "flex-1" : undefined} role="presentation">
           <BotEditorDialogHost />
           <BotRoomDialogHost />
           {isSearchingThreads ? null : <SidebarBotsSection routeThreadKey={routeThreadKey} />}
@@ -3431,8 +3426,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               </p>
             )
           ) : null}
+        </SidebarGroup>
+        <SidebarGroup
+          role="region"
+          aria-label={gt("Threads")}
+          hidden={isSearchingThreads}
+          className="flex-1"
+          ref={(node) => attachSidebarTree(node, THREADS_SECTION_ROW)}
+        >
+          <button
+            type="button"
+            data-sidebar-row={THREADS_SECTION_ROW}
+            aria-expanded={!threadsCollapsed}
+            onClick={() => setThreadsCollapsed((collapsed) => !collapsed)}
+            className="flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-xs font-medium text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            {gt("Threads")}
+            <ChevronDownIcon
+              aria-hidden
+              className={cn(
+                "size-3 shrink-0 transition-transform",
+                threadsCollapsed && "-rotate-90",
+              )}
+            />
+          </button>
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {!isSearchingThreads &&
+          !threadsCollapsed &&
           !hasProjectFolders &&
           visibleDraftSessionCount === 0 &&
           pinnedThreads.length +
@@ -3484,7 +3504,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               )}
             </div>
           ) : null}
-          {!isSearchingThreads ? (
+          {!isSearchingThreads && !threadsCollapsed ? (
             <DndContext
               sensors={dndSensors}
               autoScroll={isContextDrag ? false : SIDEBAR_AUTO_SCROLL}
@@ -3496,7 +3516,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             >
               <SortableContext items={sortableIds} strategy={sidebarSortingStrategy}>
                 <ul
-                  ref={attachTreeRef}
+                  ref={attachListMotionRef}
                   // Presentation flattens VoiceOver's list interaction boundary while preserving descendant
                   // controls.
                   role="presentation"
