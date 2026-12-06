@@ -5,6 +5,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { withoutQuietRoutinePrompts } from "@t3tools/shared/orchestrationV2Timeline";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -358,16 +359,21 @@ export function createEnvironmentThreadDetailAtoms<E>(
     const projectQuestionHistory = createQuestionHistoryProjector();
     let previousRows: OrchestrationV2ThreadProjection["visibleTurnItems"] | null = null;
     let previousNotice: UsageLimitNoticeRows | null = null;
+    let previousRuns: OrchestrationV2ThreadProjection["runs"] | null = null;
     let previous = EMPTY_VISIBLE_TURN_ITEMS;
     return Atom.make((get): OrchestrationV2ThreadProjection["visibleTurnItems"] => {
       const projection = Option.getOrNull(get(threadStateValueAtomFamily(key)).data);
       if (projection === null) return EMPTY_VISIBLE_TURN_ITEMS;
       const rows = projectQuestionHistory(projection);
       const notice = get(usageLimitNoticeRowsAtomFamily(key));
-      if (rows !== previousRows || notice !== previousNotice) {
+      if (rows !== previousRows || notice !== previousNotice || projection.runs !== previousRuns) {
         previousRows = rows;
         previousNotice = notice;
-        previous = withoutUsageLimitNoticeRows(rows, notice);
+        previousRuns = projection.runs;
+        previous = withoutQuietRoutinePrompts(
+          withoutUsageLimitNoticeRows(rows, notice),
+          projection.runs,
+        );
       }
       return previous;
     }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-visible-turn-items:${key}`));
@@ -379,7 +385,10 @@ export function createEnvironmentThreadDetailAtoms<E>(
       const thread = get(quietThreadAtomFamily(key));
       return thread === null
         ? EMPTY_THREAD_STRUCTURE_TURN_ITEMS
-        : projectQuestionHistory(thread.projection);
+        : withoutQuietRoutinePrompts(
+            projectQuestionHistory(thread.projection),
+            thread.projection.runs,
+          );
     }).pipe(
       Atom.setIdleTTL(0),
       Atom.withLabel(`environment-quiet-thread-visible-turn-items:${key}`),

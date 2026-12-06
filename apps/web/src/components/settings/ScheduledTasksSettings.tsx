@@ -892,8 +892,14 @@ function ScheduledTaskRow({
             )}
           </span>
           {task.lastRunStatus !== "never" ? (
-            <Badge variant={statusVariant(task.lastRunStatus)}>
-              {messages(RUN_STATUS_LABELS[task.lastRunStatus])}
+            <Badge
+              variant={task.lastRunQuiet === true ? "outline" : statusVariant(task.lastRunStatus)}
+            >
+              {messages(
+                task.lastRunQuiet === true
+                  ? msg("Last run was quiet")
+                  : RUN_STATUS_LABELS[task.lastRunStatus],
+              )}
             </Badge>
           ) : null}
           {task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread" ? (

@@ -69,6 +69,15 @@ const handlers = {
       return { forgotten: input.memoryId };
     }),
   ),
+  t3_bot_skill: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const threadId = yield* callerThread;
+      const knowledge = yield* BotKnowledgeService.BotKnowledgeService;
+      return yield* knowledge
+        .readSkillFromThread({ threadId, name: input.name })
+        .pipe(Effect.mapError(toFailure));
+    }),
+  ),
 } satisfies McpToolAccess.Handlers<typeof BotsToolkit.tools>;
 
 export const layer = McpToolAccess.toLayer(BotsToolkit, handlers);

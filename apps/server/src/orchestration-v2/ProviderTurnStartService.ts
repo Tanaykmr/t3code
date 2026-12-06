@@ -35,6 +35,8 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
+import { botSkillPrompt, directBotSkillCommand } from "../bots/botSkills.ts";
+import * as BotTurnContext from "../bots/BotTurnContext.ts";
 import {
   CLAUDE_PROVIDER,
   CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL,
@@ -366,6 +368,7 @@ export const layer: Layer.Layer<
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
+    const botTurnContext = yield* BotTurnContext.optional;
     const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
     const restoreMissingWorktree = yield* makeRestoreMissingWorktree;
     const worktreeRestore = yield* ThreadWorktreeRestore;
@@ -796,7 +799,12 @@ export const layer: Layer.Layer<
         });
         return;
       }
+      const botSkillCommand =
+        directBotSkillCommand(providerMessage) !== undefined &&
+        Option.isSome(botTurnContext) &&
+        (yield* botTurnContext.value.isDm(projection.thread.id));
       if (
+        !botSkillCommand &&
         providerMessage.attachments.length === 0 &&
         providerMessage.text.trimStart().startsWith("/")
       ) {
@@ -1207,17 +1215,18 @@ export const layer: Layer.Layer<
           records: providerMessage.context?.records ?? [],
         }),
       );
-      const slashCommand = isSlashCommandMessage(providerMessage);
+      const slashCommand = !botSkillCommand && isSlashCommandMessage(providerMessage);
       const goalDriver =
         session.driver === "codex" ||
         session.driver === "claudeAgent" ||
         session.providerSession.capabilities.turns.supportsNativeGoals === true;
       const goalCommand = goalDriver && parseGoalCommand(providerMessage) !== null;
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
+      const providerText = botSkillCommand ? botSkillPrompt(messageText) : messageText;
       const userText =
         run.outputSchema === undefined || goalCommand || isProviderCommand(providerMessage)
-          ? messageText
-          : `${messageText}\n\n${outputInstructions(run.outputSchema)}`;
+          ? providerText
+          : `${providerText}\n\n${outputInstructions(run.outputSchema)}`;
       // The provider turn marks cancellation work delivered; restart continuations use their own text or resume natively.
       const noteContinuation = isRestartNoteContinuation(
         run,
@@ -2472,6 +2481,7 @@ export const layer: Layer.Layer<
             }),
           ),
         loadUnsettledWork: runControls.loadUnsettledWork,
+        botSkillMessage: providerMessage,
         message: {
           messageId: message.id,
           text: userText,

@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
 import { CalendarClockIcon, PencilIcon, PlayIcon, Settings2Icon } from "lucide-react";
 import { useState } from "react";
@@ -42,6 +42,7 @@ const STATUS_DOT_CLASS: Record<ScheduledTask["lastRunStatus"], string> = {
   succeeded: "bg-emerald-500",
   failed: "bg-destructive",
 };
+const QUIET_RUN_LABEL = msg("Last run was quiet");
 
 function taskScheduleLine(
   task: ScheduledTask,
@@ -191,7 +192,7 @@ export function ThreadAutomationsPanel(props: {
               <span
                 className={cn(
                   "absolute -right-1 -top-1 size-1.5 rounded-full",
-                  STATUS_DOT_CLASS[task.lastRunStatus],
+                  STATUS_DOT_CLASS[task.lastRunQuiet === true ? "never" : task.lastRunStatus],
                 )}
                 aria-hidden
               />
@@ -204,6 +205,9 @@ export function ThreadAutomationsPanel(props: {
                   <p className="text-muted-foreground">
                     {taskScheduleLine(task, timestampFormat, tasksQuery.data?.timeZone, m)}
                   </p>
+                  {task.lastRunQuiet === true ? (
+                    <p className="text-muted-foreground">{m(QUIET_RUN_LABEL)}</p>
+                  ) : null}
                 </>
               }
               side="left"
@@ -214,6 +218,9 @@ export function ThreadAutomationsPanel(props: {
               <p className="truncate text-2xs text-muted-foreground">
                 {taskScheduleLine(task, timestampFormat, tasksQuery.data?.timeZone, m)}
               </p>
+              {task.lastRunQuiet === true ? (
+                <p className="text-2xs font-medium text-muted-foreground">{m(QUIET_RUN_LABEL)}</p>
+              ) : null}
             </SharedTooltipTrigger>
             <SharedTooltipTrigger
               render={

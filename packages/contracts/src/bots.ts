@@ -256,6 +256,15 @@ export type BotSendResult = typeof BotSendResult.Type;
 
 export const BOT_MEMORY_MAX_LENGTH = 1_000;
 export const BOT_SKILL_MAX_LENGTH = 4_000;
+export const BOT_SKILL_NAME_MAX_LENGTH = BOT_NAME_MAX_LENGTH * 2;
+export const BOT_SKILL_DESCRIPTION_MAX_LENGTH = 100;
+export const BotSkillName = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(BOT_SKILL_NAME_MAX_LENGTH),
+);
+const BotSkillDescription = TrimmedString.check(
+  Schema.isMaxLength(BOT_SKILL_DESCRIPTION_MAX_LENGTH),
+  Schema.isPattern(/^[^\r\n\u2028\u2029]*$/u),
+);
 
 /** The last UTC calendar day on which a memory can be included. */
 export const BotMemoryExpiryDate = Schema.String.check(
@@ -286,7 +295,8 @@ export type BotMemoryEntry = typeof BotMemoryEntry.Type;
 export const BotSkill = Schema.Struct({
   id: TrimmedNonEmptyString,
   botId: BotId,
-  name: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH * 2)),
+  name: BotSkillName,
+  description: Schema.optional(BotSkillDescription),
   instructions: Schema.String,
   enabled: Schema.Boolean,
   createdAt: IsoDateTime,
@@ -313,7 +323,8 @@ export type BotMemorySaveInput = typeof BotMemorySaveInput.Type;
 export const BotSkillSaveInput = Schema.Struct({
   botId: BotId,
   skillId: TrimmedNonEmptyString,
-  name: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH * 2)),
+  name: BotSkillName,
+  description: Schema.optional(BotSkillDescription),
   instructions: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_SKILL_MAX_LENGTH)),
   enabled: Schema.Boolean,
 });

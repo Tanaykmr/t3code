@@ -5867,5 +5867,8 @@
   "eba6f410ffc4c9f8": "Eliminando",
   "f08da84c8b09cf78": "Boat rechazó la clave guardada. Introduce una nueva.",
   "f4dc85a721acbe07": "Máquinas de Boat",
-  "f8834c10f2f6ffca": "Muestra acciones de la máquina"
+  "f8834c10f2f6ffca": "Muestra acciones de la máquina",
+  "0e5a64d21655b51d": "Para usar una habilidad de forma explícita, empieza tu mensaje con {command}.",
+  "ddfbde0a22e9460f": "Descripción de la habilidad (opcional)",
+  "e8c274230ef8799d": "La última ejecución no envió un informe"
 }

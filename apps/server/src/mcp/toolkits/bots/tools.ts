@@ -2,6 +2,7 @@ import {
   BOT_MEMORY_MAX_LENGTH,
   BOT_MESSAGE_MAX_LENGTH,
   BotMemoryExpiryDate,
+  BotSkillName,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -82,4 +83,27 @@ const BotForgetTool = Tool.make("t3_bot_forget", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessBotThread);
 
-export const BotsToolkit = Toolkit.make(BotMessageTool, BotRememberTool, BotForgetTool);
+const BotSkillTool = Tool.make("t3_bot_skill", {
+  description:
+    "Read the current instructions for one enabled skill from your own skill index. Call when a skill matches the current request, before following it. Do not load unrelated skills.",
+  parameters: Schema.Struct({
+    name: BotSkillName.annotate({ description: "The skill name as shown in your skill index." }),
+  }),
+  success: Schema.Struct({ name: BotSkillName, instructions: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Read a bot skill")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessBotThread);
+
+export const BotsToolkit = Toolkit.make(
+  BotMessageTool,
+  BotRememberTool,
+  BotForgetTool,
+  BotSkillTool,
+);

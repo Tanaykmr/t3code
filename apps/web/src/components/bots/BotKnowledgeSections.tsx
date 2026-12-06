@@ -5,7 +5,9 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   BOT_MEMORY_MAX_LENGTH,
+  BOT_SKILL_DESCRIPTION_MAX_LENGTH,
   BOT_SKILL_MAX_LENGTH,
+  BOT_SKILL_NAME_MAX_LENGTH,
   type BotId,
   type BotSkill,
   type EnvironmentId,
@@ -55,7 +57,11 @@ export function BotKnowledgeSections(props: {
   const canDelete = useAtomValue(
     serverEnvironment.deleteBotKnowledge.permissionAtom(props.environmentId),
   );
-  const [skillDraft, setSkillDraft] = useState<{ name: string; instructions: string } | null>(null);
+  const [skillDraft, setSkillDraft] = useState<{
+    name: string;
+    description: string;
+    instructions: string;
+  } | null>(null);
 
   const report = (result: Awaited<ReturnType<typeof remove>>) => {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -208,11 +214,16 @@ export function BotKnowledgeSections(props: {
             variant="ghost-muted"
             aria-label={gt("Add skill")}
             disabled={!canSaveSkill}
-            onClick={() => setSkillDraft({ name: "", instructions: "" })}
+            onClick={() => setSkillDraft({ name: "", description: "", instructions: "" })}
           >
             <PlusIcon aria-hidden />
           </Button>
         </div>
+        <p className="text-xs text-muted-foreground">
+          {gt("To use a skill explicitly, start your message with {command}.", {
+            command: "/skill <name>",
+          })}
+        </p>
         <ul className="flex flex-col gap-1.5">
           {(knowledge?.skills ?? []).map((skill) => (
             <li key={skill.id} className="flex items-center gap-2 text-xs">
@@ -223,7 +234,12 @@ export function BotKnowledgeSections(props: {
                 aria-label={gt("Use {skill}", { skill: skill.name })}
                 onCheckedChange={(checked) => void toggleSkill(skill, checked)}
               />
-              <span className="min-w-0 flex-1 truncate text-foreground/80">{skill.name}</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-foreground/80">{skill.name}</div>
+                {skill.description ? (
+                  <div className="text-muted-foreground">{skill.description}</div>
+                ) : null}
+              </div>
               <Button
                 size="icon-xs"
                 variant="ghost-muted"
@@ -256,6 +272,7 @@ export function BotKnowledgeSections(props: {
                     botId: props.botId,
                     skillId: randomUUID(),
                     name: skillDraft.name.trim(),
+                    description: skillDraft.description.trim(),
                     instructions: skillDraft.instructions.trim(),
                     enabled: true,
                   },
@@ -267,10 +284,22 @@ export function BotKnowledgeSections(props: {
             <Input
               nativeInput
               size="sm"
+              maxLength={BOT_SKILL_NAME_MAX_LENGTH}
               placeholder={gt("Skill name")}
               aria-label={gt("Skill name")}
               value={skillDraft.name}
               onChange={(event) => setSkillDraft({ ...skillDraft, name: event.target.value })}
+            />
+            <Input
+              nativeInput
+              size="sm"
+              maxLength={BOT_SKILL_DESCRIPTION_MAX_LENGTH}
+              placeholder={gt("Skill description (optional)")}
+              aria-label={gt("Skill description (optional)")}
+              value={skillDraft.description}
+              onChange={(event) =>
+                setSkillDraft({ ...skillDraft, description: event.target.value })
+              }
             />
             <Textarea
               rows={3}

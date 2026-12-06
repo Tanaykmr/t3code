@@ -142,6 +142,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
                 link: McpInvocationContext.threadLinkFor(scope, threadId),
               }),
           lastRunStatus: task.lastRunStatus,
+          ...(task.lastRunQuiet === true ? { lastRunQuiet: true } : {}),
           lastRunError: task.lastRunError,
           runCount: task.runCount,
           nextRunAt: task.nextRunAt,

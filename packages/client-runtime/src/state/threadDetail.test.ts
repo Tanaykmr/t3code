@@ -7,6 +7,7 @@ import {
   MessageId,
   NodeId,
   RunId,
+  ScheduledTaskId,
   TurnItemId,
   type OrchestrationV2Checkpoint,
   type OrchestrationV2ConversationMessage,
@@ -237,6 +238,82 @@ describe("quietThreadAtom", () => {
 
 describe("timelineVisibleTurnItemsAtom", () => {
   const ref = { environmentId: EnvironmentId.make("environment-1"), threadId: v2ThreadId };
+
+  it("hides only the scheduled prompt when a routine completes quietly", () => {
+    const { streaming: _, ...base } = assistant;
+    const prompt = {
+      ...base,
+      type: "user_message",
+      createdBy: "user",
+      creationSource: "server",
+      inputIntent: "turn_start",
+      scheduledTaskId: ScheduledTaskId.make("task:watch"),
+      attachments: [],
+    } satisfies OrchestrationV2TurnItem;
+    const activity = {
+      ...base,
+      id: TurnItemId.make("routine-activity"),
+      type: "system_notice",
+      level: "info",
+      message: "Work completed.",
+    } satisfies OrchestrationV2TurnItem;
+    const run = {
+      id: RunId.make("run-1"),
+      threadId: v2ThreadId,
+      ordinal: 1,
+      providerInstanceId: v2Projection.thread.providerInstanceId,
+      modelSelection: v2Projection.thread.modelSelection,
+      providerThreadId: null,
+      userMessageId: prompt.messageId,
+      rootNodeId: null,
+      activeAttemptId: null,
+      status: "running",
+      requestedAt: v2Now,
+      startedAt: v2Now,
+      completedAt: null,
+      checkpointId: null,
+      contextHandoffId: null,
+    } satisfies OrchestrationV2Run;
+    const initial = {
+      ...withItem(prompt),
+      runs: [run],
+      turnItems: [prompt, activity],
+      visibleTurnItems: [prompt, activity].map((item, position) => ({
+        item,
+        position,
+        visibility: "local" as const,
+        sourceThreadId: v2ThreadId,
+        sourceItemId: item.id,
+      })),
+    };
+    const stateFor = (projection: OrchestrationV2ThreadProjection) =>
+      AsyncResult.success({
+        ...EMPTY_ENVIRONMENT_THREAD_STATE,
+        data: Option.some(projection),
+      });
+    const state = Atom.make(stateFor(initial));
+    const details = createEnvironmentThreadDetailAtoms(() => state);
+    const atoms = [details.visibleTurnItemsAtom(ref), details.quietVisibleTurnItemsAtom(ref)];
+    const registry = AtomRegistry.make();
+    try {
+      for (const atom of atoms) {
+        registry.mount(atom);
+        expect(registry.get(atom).map(({ item }) => item.id)).toEqual([prompt.id, activity.id]);
+      }
+      registry.set(
+        state,
+        stateFor({
+          ...initial,
+          runs: [{ ...run, status: "completed", completedAt: later, quietRoutine: true }],
+        }),
+      );
+      for (const atom of atoms) {
+        expect(registry.get(atom).map(({ item }) => item.id)).toEqual([activity.id]);
+      }
+    } finally {
+      registry.dispose();
+    }
+  });
 
   it("holds through streamed assistant text while the message reads its own text", () => {
     const stateAtom = Atom.make(

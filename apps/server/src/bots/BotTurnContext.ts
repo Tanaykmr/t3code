@@ -10,6 +10,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { BOT_MEMORY_CONTEXT_ENTRIES, selectBotMemoryContext } from "./botMemoryContext.ts";
 import {
+  botSkillIndexText,
+  botSkillInvocationText,
+  type BotSkillTurnMessage,
+} from "./botSkills.ts";
+import {
   ensureBotSchema,
   executingTurnOrigin,
   isOperatorOrigin,
@@ -27,6 +32,7 @@ export class BotTurnContext extends Context.Service<
   {
     readonly forThread: (
       threadId: ThreadId,
+      message?: BotSkillTurnMessage,
     ) => Effect.Effect<ReadonlyArray<BotTurnContextEntry>, BotError>;
     /** Projects a bot-owned thread may start coding work in; null for an ordinary thread. */
     readonly workTargets: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<string> | null>;
@@ -38,23 +44,6 @@ export class BotTurnContext extends Context.Service<
     readonly isOperatorTurn: (threadId: ThreadId) => Effect.Effect<boolean>;
   }
 >()("t3/bots/BotTurnContext") {}
-
-const SKILL_ENTRIES = 20;
-const CONTEXT_MAX_CHARS = 4_000;
-
-const boundedText = (text: string) =>
-  text.length <= CONTEXT_MAX_CHARS ? text : `${text.slice(0, CONTEXT_MAX_CHARS)}…`;
-
-function skillsText(
-  skills: ReadonlyArray<{ readonly name: string; readonly instructions: string }>,
-) {
-  if (skills.length === 0)
-    return "No skills are enabled for you now. Ignore any you were given before.";
-  return [
-    "Skills the user enabled for you. Follow one when the request matches it:",
-    ...skills.map((skill) => `## ${skill.name}\n${skill.instructions}`),
-  ].join("\n\n");
-}
 
 const decodeProjectIds = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Array(Schema.String)),
@@ -112,7 +101,7 @@ export const layer = Layer.effect(
       });
     });
     const forThread = Effect.fn("BotTurnContext.forThread")(
-      function* (threadId: ThreadId) {
+      function* (threadId: ThreadId, message?: BotSkillTurnMessage) {
         const rows = yield* sql<{
           bot_id: string;
           name: string;
@@ -135,10 +124,12 @@ export const layer = Layer.effect(
       `.pipe(readBotOwnership);
         const bot = rows[0];
         if (bot === undefined) return [];
-        const skills = yield* sql<{ name: string; instructions: string }>`
-        SELECT name, instructions FROM bot_skills
-        WHERE bot_id = ${bot.bot_id} AND enabled = 1 ORDER BY created_at LIMIT ${SKILL_ENTRIES}
+        const skills = yield* sql<{ name: string; description: string | null }>`
+        SELECT name, description FROM bot_skills
+        WHERE bot_id = ${bot.bot_id} AND enabled = 1 ORDER BY created_at, skill_id
       `;
+        const invokedSkill =
+          message === undefined ? "" : yield* botSkillInvocationText(sql, bot.bot_id, message);
         // A turn another bot woke, or a continuation of one, sees no private memory; nor does
         // a turn whose origin cannot be read.
         const origin = yield* executingTurnOrigin(sql, threadId).pipe(
@@ -187,7 +178,7 @@ export const layer = Layer.effect(
           ...(targets.length <= 1
             ? []
             : [{ key: "t3_bot_work_targets", text: workTargetsText(targets) }]),
-          { key: "t3_bot_skills", text: boundedText(skillsText(skills)) },
+          { key: "t3_bot_skills", text: botSkillIndexText(skills) + invokedSkill },
           ...(memory === undefined ? [] : [memory]),
         ];
       },
@@ -249,5 +240,6 @@ export const optional = Effect.serviceOption(BotTurnContext);
 export const forProvider = (
   service: Option.Option<BotTurnContext["Service"]>,
   threadId: ThreadId,
+  message?: BotSkillTurnMessage,
 ): Effect.Effect<ReadonlyArray<BotTurnContextEntry>, BotError> =>
-  Option.isSome(service) ? service.value.forThread(threadId) : Effect.succeed([]);
+  Option.isSome(service) ? service.value.forThread(threadId, message) : Effect.succeed([]);

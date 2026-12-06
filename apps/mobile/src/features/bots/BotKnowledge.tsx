@@ -1,7 +1,9 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   BOT_MEMORY_MAX_LENGTH,
+  BOT_SKILL_DESCRIPTION_MAX_LENGTH,
   BOT_SKILL_MAX_LENGTH,
+  BOT_SKILL_NAME_MAX_LENGTH,
   type BotId,
   BotMemoryExpiryDate,
   type BotSkill,
@@ -53,7 +55,11 @@ export function BotKnowledge(props: {
   );
   const [memoryDraft, setMemoryDraft] = useState("");
   const [memoryExpiryDraft, setMemoryExpiryDraft] = useState("");
-  const [skillDraft, setSkillDraft] = useState<{ name: string; instructions: string } | null>(null);
+  const [skillDraft, setSkillDraft] = useState<{
+    name: string;
+    description: string;
+    instructions: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const settle = (result: Awaited<ReturnType<typeof remove>>) => {
@@ -106,7 +112,14 @@ export function BotKnowledge(props: {
     const saved = settle(
       await saveSkill({
         ...target,
-        input: { botId: props.botId, skillId: uuidv4(), name, instructions, enabled: true },
+        input: {
+          botId: props.botId,
+          skillId: uuidv4(),
+          name,
+          description: skillDraft.description.trim(),
+          instructions,
+          enabled: true,
+        },
       }),
     );
     if (saved) setSkillDraft(null);
@@ -230,12 +243,17 @@ export function BotKnowledge(props: {
               accessibilityRole="button"
               accessibilityLabel={gt("Add skill")}
               hitSlop={8}
-              onPress={() => setSkillDraft({ name: "", instructions: "" })}
+              onPress={() => setSkillDraft({ name: "", description: "", instructions: "" })}
             >
               <SymbolView name="plus" size={16} tintColorClassName="accent-icon" />
             </Pressable>
           ) : null}
         </View>
+        <Text className="text-xs text-foreground-muted">
+          {gt("To use a skill explicitly, start your message with {command}.", {
+            command: "/skill <name>",
+          })}
+        </Text>
         {(knowledge?.skills ?? []).map((skill) => (
           <View key={skill.id} className="flex-row items-center gap-3">
             <ThemedSwitch
@@ -244,9 +262,14 @@ export function BotKnowledge(props: {
               disabled={!canSaveSkill}
               onValueChange={(enabled) => void toggleSkill(skill, enabled)}
             />
-            <Text className="min-w-0 flex-1 text-sm text-foreground" numberOfLines={1}>
-              {skill.name}
-            </Text>
+            <View className="min-w-0 flex-1">
+              <Text className="text-sm text-foreground" numberOfLines={1}>
+                {skill.name}
+              </Text>
+              {skill.description ? (
+                <Text className="text-xs text-foreground-muted">{skill.description}</Text>
+              ) : null}
+            </View>
             {canDelete ? (
               <Pressable
                 accessibilityRole="button"
@@ -272,8 +295,18 @@ export function BotKnowledge(props: {
               accessibilityLabel={gt("Skill name")}
               placeholder={gt("Skill name")}
               placeholderTextColorClassName="accent-foreground-muted"
+              maxLength={BOT_SKILL_NAME_MAX_LENGTH}
               value={skillDraft.name}
               onChangeText={(name) => setSkillDraft({ ...skillDraft, name })}
+              className={FIELD_CLASS}
+            />
+            <TextInput
+              accessibilityLabel={gt("Skill description (optional)")}
+              placeholder={gt("Skill description (optional)")}
+              placeholderTextColorClassName="accent-foreground-muted"
+              maxLength={BOT_SKILL_DESCRIPTION_MAX_LENGTH}
+              value={skillDraft.description}
+              onChangeText={(description) => setSkillDraft({ ...skillDraft, description })}
               className={FIELD_CLASS}
             />
             <TextInput

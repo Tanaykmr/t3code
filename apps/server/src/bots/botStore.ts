@@ -11,7 +11,7 @@ import type { SqlError } from "effect/sql/SqlError";
 /** Adds a column unless present; another layer may add it concurrently at start. */
 const addColumn = Effect.fnUntraced(function* (
   sql: SqlClient.SqlClient,
-  table: "bots" | "bot_deliveries",
+  table: "bots" | "bot_deliveries" | "bot_memories" | "bot_skills",
   column: string,
   definition: string,
 ) {
@@ -169,12 +169,14 @@ export const ensureBotSchema = Effect.gen(function* () {
       skill_id TEXT PRIMARY KEY,
       bot_id TEXT NOT NULL,
       name TEXT NOT NULL,
+      description TEXT,
       instructions TEXT NOT NULL,
       enabled INTEGER NOT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )
   `;
+  yield* addColumn(sql, "bot_skills", "description", "TEXT");
 });
 
 export interface BotRoomRow {

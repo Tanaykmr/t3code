@@ -16,6 +16,7 @@ import {
   turnItemOutputText,
 } from "@t3tools/client-runtime/work-log/item-detail";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { withoutQuietRoutinePrompts } from "@t3tools/shared/orchestrationV2Timeline";
 import { T, useGT, useLocale, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type * as React from "react";
@@ -276,7 +277,7 @@ export function LinkedThreadView(props: {
   const feed =
     projection === null
       ? []
-      : buildThreadFeed(projection.visibleTurnItems, {
+      : buildThreadFeed(withoutQuietRoutinePrompts(projection.visibleTurnItems, projection.runs), {
           attempts: projection.attempts,
           nodes: projection.nodes,
           cache: feedCache,

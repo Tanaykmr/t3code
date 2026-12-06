@@ -61,7 +61,11 @@ export function botInboxItem(shell: BotDmShell | null) {
         : message?.text.trim()
           ? ({ kind: "message", text: message.text.trim() } as const)
           : null,
-    timestamp: questionAt ?? workingAt ?? messageAt ?? shell?.latestRun?.completedAt ?? null,
+    timestamp:
+      questionAt ??
+      workingAt ??
+      messageAt ??
+      (shell?.latestRun?.quietRoutine === true ? null : (shell?.latestRun?.completedAt ?? null)),
     unread: unreadQuestion || activity === "unread",
   };
 }

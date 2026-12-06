@@ -12,6 +12,33 @@ type TimelineTurnItem = Pick<OrchestrationV2TurnItem, "type" | "runId" | "nodeId
   readonly inputIntent?: OrchestrationV2UserMessageInputIntent;
 };
 
+type RoutineRun = Pick<OrchestrationV2Run, "id" | "quietRoutine">;
+const quietRoutineRuns = new WeakMap<ReadonlyArray<RoutineRun>, ReadonlySet<RoutineRun["id"]>>();
+
+export function withoutQuietRoutinePrompts<
+  Row extends {
+    readonly item: Pick<OrchestrationV2TurnItem, "runId" | "type"> & {
+      readonly scheduledTaskId?: string | undefined;
+    };
+  },
+>(rows: ReadonlyArray<Row>, runs: ReadonlyArray<RoutineRun>): ReadonlyArray<Row> {
+  let quiet = quietRoutineRuns.get(runs);
+  if (quiet === undefined) {
+    quiet = new Set(runs.filter((run) => run.quietRoutine === true).map((run) => run.id));
+    quietRoutineRuns.set(runs, quiet);
+  }
+  if (quiet.size === 0) return rows;
+  const isQuietPrompt = ({ item }: Row) =>
+    item.type === "user_message" &&
+    item.scheduledTaskId !== undefined &&
+    item.runId !== null &&
+    quiet.has(item.runId);
+  const first = rows.findIndex(isQuietPrompt);
+  return first < 0
+    ? rows
+    : [...rows.slice(0, first), ...rows.slice(first + 1).filter((row) => !isQuietPrompt(row))];
+}
+
 function isOrchestrationV2SupersededInterrupt(input: {
   readonly item: TimelineTurnItem;
   readonly attempts: ReadonlyArray<TimelineRunAttempt>;

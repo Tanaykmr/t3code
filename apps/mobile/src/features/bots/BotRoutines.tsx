@@ -113,6 +113,9 @@ export function BotRoutines(props: {
               <Text className="text-xs text-foreground-muted" numberOfLines={1}>
                 {summary}
               </Text>
+              {task.lastRunQuiet === true ? (
+                <Text className="text-xs text-foreground-muted">{gt("Last run was quiet")}</Text>
+              ) : null}
             </View>
             {task.schedule.type === "webhook" ? null : (
               <Pressable

@@ -2242,6 +2242,19 @@ const ended = (text: string): Parameters<typeof gradeSample>[1] => ({
   stopReason: "end_turn",
 });
 
+it("grades only the final line of a completed bot routine", () => {
+  const gradesQuiet = (run: Parameters<typeof gradeSample>[1]) =>
+    gradeSample({ quietRoutineReply: true }, run).every((check) => check.pass);
+  assert.isTrue(gradesQuiet(ended("All checks unchanged.\r\n nothing new ")));
+  assert.isFalse(gradesQuiet(ended("NOTHING NEW\nThe build failed.")));
+  assert.isFalse(gradesQuiet({ ...ended("NOTHING NEW"), stopReason: "max_steps" }));
+  assert.isTrue(
+    gradeSample({ quietRoutineReply: false }, ended("The build failed.")).every(
+      (check) => check.pass,
+    ),
+  );
+});
+
 it("accepts a store plan or a question about its missing details, and any Device panel handoff", () => {
   // Stage A3: Astra write-auth sample 3 named the product in a provisional plan.
   for (const text of [

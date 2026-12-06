@@ -1719,6 +1719,9 @@ function EnvironmentTasks({
                   </T>
                 </Text>
               ) : null}
+              {task.lastRunQuiet === true ? (
+                <Text className="text-sm text-foreground-muted">{gt("Last run was quiet")}</Text>
+              ) : null}
             </Pressable>
             <Menu
               actions={[

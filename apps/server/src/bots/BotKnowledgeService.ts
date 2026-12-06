@@ -18,6 +18,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { selectBotMemoryContext } from "./botMemoryContext.ts";
+import { botSkillUnavailable, readEnabledBotSkill } from "./botSkills.ts";
 import { ensureBotSchema, executingTurnOrigin, isOperatorOrigin } from "./botStore.ts";
 
 /** Memories and skills a bot keeps across sessions; the persona context reads them. */
@@ -27,6 +28,10 @@ export class BotKnowledgeService extends Context.Service<
     readonly subscribe: (botId: BotId) => Stream.Stream<BotKnowledge, BotError>;
     readonly saveMemory: (input: BotMemorySaveInput) => Effect.Effect<BotKnowledge, BotError>;
     readonly saveSkill: (input: BotSkillSaveInput) => Effect.Effect<BotKnowledge, BotError>;
+    readonly readSkillFromThread: (input: {
+      readonly threadId: ThreadId;
+      readonly name: string;
+    }) => Effect.Effect<{ readonly name: string; readonly instructions: string }, BotError>;
     readonly remove: (input: BotKnowledgeDeleteInput) => Effect.Effect<BotKnowledge, BotError>;
     /**
      * A bot saves a lasting preference from its own DM. A turn another bot or a room
@@ -59,6 +64,7 @@ interface SkillRow {
   readonly skill_id: string;
   readonly bot_id: string;
   readonly name: string;
+  readonly description: string | null;
   readonly instructions: string;
   readonly enabled: number;
   readonly created_at: string;
@@ -101,6 +107,7 @@ const make = Effect.gen(function* () {
         id: row.skill_id,
         botId: row.bot_id,
         name: row.name,
+        ...(row.description ? { description: row.description } : {}),
         instructions: row.instructions,
         enabled: row.enabled === 1,
         createdAt: row.created_at,
@@ -184,16 +191,41 @@ const make = Effect.gen(function* () {
     yield* requireBot(input.botId);
     const at = yield* now;
     yield* sql`
-      INSERT INTO bot_skills (skill_id, bot_id, name, instructions, enabled, created_at, updated_at)
-      VALUES (${input.skillId}, ${input.botId}, ${input.name}, ${input.instructions},
+      INSERT INTO bot_skills (
+        skill_id, bot_id, name, description, instructions, enabled, created_at, updated_at
+      )
+      VALUES (${input.skillId}, ${input.botId}, ${input.name}, ${input.description ?? null}, ${input.instructions},
         ${input.enabled ? 1 : 0}, ${at}, ${at})
       ON CONFLICT (skill_id) DO UPDATE SET name = excluded.name,
+        description = COALESCE(excluded.description, bot_skills.description),
         instructions = excluded.instructions, enabled = excluded.enabled,
         updated_at = excluded.updated_at
       WHERE bot_skills.bot_id = excluded.bot_id
     `.pipe(Effect.mapError(botError("Could not save the skill.")));
     yield* PubSub.publish(changes, input.botId);
     return yield* readFor(input.botId);
+  });
+
+  const readSkillFromThread: BotKnowledgeService["Service"]["readSkillFromThread"] = Effect.fn(
+    "BotKnowledgeService.readSkillFromThread",
+  )(function* (input) {
+    const [bot] = yield* sql<{ bot_id: string }>`
+      SELECT bot_id FROM bots
+      WHERE archived_at IS NULL AND (dm_thread_id = ${input.threadId} OR peer_thread_id = ${input.threadId})
+      UNION ALL
+      SELECT bots.bot_id FROM bot_room_threads JOIN bots USING (bot_id)
+      WHERE bots.archived_at IS NULL AND bot_room_threads.thread_id = ${input.threadId}
+    `.pipe(Effect.mapError(botError("Could not read the bot.")));
+    if (bot === undefined) {
+      return yield* new BotError({ message: "Only a bot's own thread can read its skills." });
+    }
+    const skill = yield* readEnabledBotSkill(sql, bot.bot_id, input.name).pipe(
+      Effect.mapError(botError("Could not read the skill.")),
+    );
+    if (skill.status !== "found") {
+      return yield* new BotError({ message: botSkillUnavailable(input.name, skill.status) });
+    }
+    return { name: skill.name, instructions: skill.instructions };
   });
 
   const remove: BotKnowledgeService["Service"]["remove"] = Effect.fn("BotKnowledgeService.remove")(
@@ -266,6 +298,7 @@ const make = Effect.gen(function* () {
     subscribe,
     saveMemory,
     saveSkill,
+    readSkillFromThread,
     remove,
     rememberFromThread,
     forgetFromThread,

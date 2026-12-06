@@ -4,6 +4,7 @@ import {
   ChatAttachmentId,
   ChatFileAttachment,
   CommandId,
+  EventId,
   MessageId,
   NodeId,
   type OrchestrationV2AppThread,
@@ -26,6 +27,7 @@ import {
   ProviderTurnId,
   RunAttemptId,
   RunId,
+  ScheduledTaskId,
   ServerSettingsError,
   ThreadId,
   TurnItemId,
@@ -48,6 +50,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { CodexAppServerRequestError } from "effect-codex-app-server/errors";
 import { SqlError, classifySqliteError } from "effect/sql/SqlError";
 
+import * as BotTurnContext from "../bots/BotTurnContext.ts";
 import { toPersistenceSqlError } from "../persistence/Errors.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -3234,6 +3237,75 @@ it.effect("keeps a provider's stop reason on a completed run", () =>
   }),
 );
 
+it.effect.each([
+  { botDm: true, scheduled: true, text: "All checks unchanged.\r\n  nothing\tnew \n", quiet: true },
+  { botDm: true, scheduled: true, text: "NOTHING NEW\nActually, CI is down.", quiet: false },
+  { botDm: true, scheduled: true, text: "The provider printed `NOTHING NEW`.", quiet: false },
+  { botDm: true, scheduled: false, text: "NOTHING NEW", quiet: false },
+  { botDm: false, scheduled: true, text: "NOTHING NEW", quiet: false },
+])("only withholds quiet reports for bot routines: $text", (scenario) =>
+  Effect.gen(function* () {
+    const now = yield* DateTime.now;
+    const offered =
+      yield* Ref.make<ProviderAdapter.ProviderAdapterV2TurnInput["appContext"]>(undefined);
+    const streamed = yield* Ref.make<string[]>([]);
+    const { finalEvents } = yield* captureRootRunTermination({
+      key: "quiet-bot-routine",
+      botDm: scenario.botDm,
+      scheduled: scenario.scheduled,
+      shouldFinalizeRun: () => Effect.succeed(true),
+      startTurn: ({ appContext }) => Ref.set(offered, appContext),
+      ingestNormalized: ({ event }) =>
+        (event.type === "message.updated"
+          ? Ref.update(streamed, (texts) => [...texts, event.message.text])
+          : Effect.void
+        ).pipe(Effect.as([])),
+      events: (ids) => {
+        const snapshot = (text: string, streaming: boolean) => ({
+          type: "message.updated" as const,
+          driver,
+          message: {
+            id: MessageId.make("routine-reply"),
+            threadId: ids.threadId,
+            runId: ids.runId,
+            nodeId: ids.rootNodeId,
+            createdBy: "agent" as const,
+            creationSource: "provider" as const,
+            role: "assistant" as const,
+            text,
+            streaming,
+            attachments: [],
+            createdAt: now,
+            updatedAt: now,
+          },
+        });
+        return Stream.make(
+          snapshot("Checking…", true),
+          snapshot(scenario.text, false),
+          rootTerminalEvent(ids, "completed"),
+        );
+      },
+    });
+    const run = finalEvents.find((event) => event.type === "run.updated")?.payload;
+    assert.equal(run?.status, "completed");
+    assert.equal(run?.quietRoutine, scenario.quiet ? true : undefined);
+    const replies = finalEvents.flatMap((event) =>
+      event.type === "message.updated" ? [event.payload.text] : [],
+    );
+    const botRoutine = scenario.botDm && scenario.scheduled;
+    const prompt = (yield* Ref.get(offered))?.find((entry) => entry.key === "t3_bot_routine_reply");
+    if (botRoutine) {
+      assert.include(prompt?.text, "NOTHING NEW on its own final line");
+      assert.deepEqual(yield* Ref.get(streamed), []);
+      assert.deepEqual(replies, scenario.quiet ? [] : [scenario.text]);
+    } else {
+      assert.isUndefined(prompt);
+      assert.include(yield* Ref.get(streamed), scenario.text);
+      assert.deepEqual(replies, []);
+    }
+  }),
+);
+
 it.effect("records a finished run as failed when its ownership check cannot be read", () =>
   Effect.gen(function* () {
     const { observed } = yield* captureRootRunTermination({
@@ -4101,6 +4173,8 @@ it.effect.each(["completed", "failed"] as const)(
 
 function captureRootRunTermination(input: {
   readonly key: string;
+  readonly botDm?: boolean;
+  readonly scheduled?: boolean;
   readonly shouldFinalizeRun: () => Effect.Effect<boolean, ProjectionStore.ProjectionStoreV2Error>;
   readonly rejectTerminalWrite?: boolean;
   readonly hasUnpairedRunInterruptRequest?: () => Effect.Effect<boolean, never>;
@@ -4197,6 +4271,10 @@ function captureRootRunTermination(input: {
           Layer.mock(McpAppModelContext.McpAppModelContext)({
             forThread: () => input.appContext ?? Effect.succeed([]),
           }),
+          Layer.mock(BotTurnContext.BotTurnContext)({
+            forThread: () => Effect.succeed([]),
+            isDm: () => Effect.succeed(input.botDm === true),
+          }),
           Layer.mock(CheckpointService.CheckpointServiceV2)({ captureBaseline: () => Effect.void }),
           layerTurnItemPositionsTest,
           mockEventSink({
@@ -4248,6 +4326,20 @@ function captureRootRunTermination(input: {
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
           Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+            normalize: (request) =>
+              Effect.succeed(
+                request.event.type === "message.updated"
+                  ? [
+                      {
+                        type: "message.updated",
+                        id: EventId.make(`message:${request.event.message.id}`),
+                        threadId: request.event.message.threadId,
+                        occurredAt: request.event.message.updatedAt,
+                        payload: request.event.message,
+                      },
+                    ]
+                  : [],
+              ),
             ingestNormalized: (request) =>
               store(request.event).pipe(
                 Effect.andThen(input.ingestNormalized?.(request) ?? Effect.succeed([])),
@@ -4359,6 +4451,9 @@ function captureRootRunTermination(input: {
         message: {
           messageId: MessageId.make(`message:${input.key}`),
           text: input.messageText ?? "interrupt projection",
+          ...(input.scheduled === true
+            ? { scheduledTaskId: ScheduledTaskId.make("task:check") }
+            : {}),
           attachments: [],
           createdBy: "user",
           creationSource: "web",
