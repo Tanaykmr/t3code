@@ -91,6 +91,7 @@ export interface ProjectThreadAwarenessV2Input {
     | "lineage"
     | "latestRunBackgroundWake"
     | "latestRunStopRequested"
+    | "latestRunQuietRoutine"
     | "modelSelection"
     | "pendingBackgroundTasks"
     | "pendingRuntimeRequest"
@@ -113,7 +114,12 @@ export function projectThreadAwarenessV2(
   if (phase === null) {
     return null;
   }
-  if (phase === "completed" && thread.latestRunStopRequested === true) return null;
+  if (
+    phase === "completed" &&
+    (thread.latestRunStopRequested === true || thread.latestRunQuietRoutine === true)
+  ) {
+    return null;
+  }
   // Resolve the phase first so live or waiting work stays visible after settlement.
   const runStatus = thread.activityRunStatus ?? thread.status;
   if (

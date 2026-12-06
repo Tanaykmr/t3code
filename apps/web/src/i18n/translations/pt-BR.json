@@ -8440,6 +8440,11 @@
   "65964946aced5181": "CPU",
   "faced12be6d1df3c": "CPU total dos processos filhos ativos do processo atual do servidor. O shell do desktop e outros processos pais não estão incluídos.",
   "2f890e1e55af5ae5": "Memória",
+  "051c47f9f4f9e671": "Até {date} (UTC)",
+  "adc8bad9cfbe76be": "Fora do limite de contexto",
+  "6a148477feaacbcf": "Remover data de expiração",
+  "796c0569e00dacdc": "Até (opcional, UTC)",
+  "361f3f7e89ded651": "Adicionar memória",
   "b2109a1810b48460": "Memória residente total dos processos filhos ativos do processo atual do servidor. O shell do desktop e outros processos pais não estão incluídos.",
   "53da9cef488e1c03": "PID do servidor",
   "0543ac8dca9dd4ba": "Carregando processos ativos...",
@@ -13191,5 +13196,8 @@
   "f08da84c8b09cf78": "O Boat recusou a chave salva. Insira uma nova.",
   "f184d081dd310d43": "Crie uma máquina na nuvem no Boat que executa o próprio T3 Code.",
   "f4dc85a721acbe07": "Máquinas do Boat",
-  "fcc7f0496a2314f6": "Adicione uma chave de API do Boat em Configurações → Ambientes → Máquinas do Boat no servidor que deve ser dono da máquina."
+  "fcc7f0496a2314f6": "Adicione uma chave de API do Boat em Configurações → Ambientes → Máquinas do Boat no servidor que deve ser dono da máquina.",
+  "0e5a64d21655b51d": "Para usar uma habilidade explicitamente, comece sua mensagem com {command}.",
+  "ddfbde0a22e9460f": "Descrição da habilidade (opcional)",
+  "e8c274230ef8799d": "A última execução não enviou um relatório"
 }

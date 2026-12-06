@@ -5721,6 +5721,14 @@
   "2ce3ee3cba7178e4": "Message à {room}",
   "2d48325473622a7d": "Impossible de restaurer le bot",
   "2f890e1e55af5ae5": "Mémoire",
+  "eea47beb0f1ef5a7": "Saisissez une date valide au format YYYY-MM-DD.",
+  "051c47f9f4f9e671": "Jusqu’au {date} (UTC)",
+  "43821aa7ab710301": "Expiré",
+  "adc8bad9cfbe76be": "Hors de la limite de contexte",
+  "23a4c1c6e4f99342": "Supprimer la date d’expiration",
+  "9203a407e0b8f8ed": "Jusqu’au (facultatif, UTC)",
+  "dc839a85afc344d0": "YYYY-MM-DD",
+  "b86d1fc542760652": "Ajouter un souvenir",
   "30dd7ea55355094b": "Rechercher des bots",
   "31d9d11f5da0157e": "Créez d’abord un bot.",
   "36ad44caee9f4cfd": "Créez un bot avec sa propre personnalité et une discussion privée.",
@@ -5859,5 +5867,8 @@
   "eba6f410ffc4c9f8": "Suppression en cours",
   "f08da84c8b09cf78": "Boat a refusé la clé enregistrée. Saisissez-en une nouvelle.",
   "f4dc85a721acbe07": "Machines Boat",
-  "f8834c10f2f6ffca": "Affiche les actions de la machine"
+  "f8834c10f2f6ffca": "Affiche les actions de la machine",
+  "0e5a64d21655b51d": "Pour utiliser explicitement une compétence, commencez votre message par {command}.",
+  "ddfbde0a22e9460f": "Description de la compétence (facultatif)",
+  "e8c274230ef8799d": "La dernière exécution n’a envoyé aucun rapport"
 }

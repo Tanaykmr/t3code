@@ -1,4 +1,6 @@
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import {
@@ -254,6 +256,27 @@ export type BotSendResult = typeof BotSendResult.Type;
 
 export const BOT_MEMORY_MAX_LENGTH = 1_000;
 export const BOT_SKILL_MAX_LENGTH = 4_000;
+export const BOT_SKILL_NAME_MAX_LENGTH = BOT_NAME_MAX_LENGTH * 2;
+export const BOT_SKILL_DESCRIPTION_MAX_LENGTH = 100;
+export const BotSkillName = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(BOT_SKILL_NAME_MAX_LENGTH),
+);
+const BotSkillDescription = TrimmedString.check(
+  Schema.isMaxLength(BOT_SKILL_DESCRIPTION_MAX_LENGTH),
+  Schema.isPattern(/^[^\r\n\u2028\u2029]*$/u),
+);
+
+/** The last UTC calendar day on which a memory can be included. */
+export const BotMemoryExpiryDate = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
+  Schema.makeFilter((date) => {
+    const asUtc = DateTime.make(`${date}T00:00:00.000Z`);
+    return (
+      (Option.isSome(asUtc) && DateTime.formatIsoDateUtc(asUtc.value) === date) ||
+      "Expected a valid calendar date (YYYY-MM-DD)."
+    );
+  }),
+);
 
 /** Something a bot keeps across sessions, with where it came from. */
 export const BotMemoryEntry = Schema.Struct({
@@ -262,6 +285,8 @@ export const BotMemoryEntry = Schema.Struct({
   text: Schema.String,
   source: Schema.Literals(["user", "bot"]),
   sourceThreadId: Schema.NullOr(ThreadId),
+  expiresOn: Schema.optional(Schema.NullOr(BotMemoryExpiryDate)),
+  contextStatus: Schema.optional(Schema.Literals(["included", "omitted", "expired"])),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -270,7 +295,8 @@ export type BotMemoryEntry = typeof BotMemoryEntry.Type;
 export const BotSkill = Schema.Struct({
   id: TrimmedNonEmptyString,
   botId: BotId,
-  name: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH * 2)),
+  name: BotSkillName,
+  description: Schema.optional(BotSkillDescription),
   instructions: Schema.String,
   enabled: Schema.Boolean,
   createdAt: IsoDateTime,
@@ -289,13 +315,16 @@ export const BotMemorySaveInput = Schema.Struct({
   /** Chosen by the client for a new entry; an existing id edits it. */
   memoryId: TrimmedNonEmptyString,
   text: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_MEMORY_MAX_LENGTH)),
+  /** Omit to leave the existing expiry alone; use null to remove it. */
+  expiresOn: Schema.optional(Schema.NullOr(BotMemoryExpiryDate)),
 });
 export type BotMemorySaveInput = typeof BotMemorySaveInput.Type;
 
 export const BotSkillSaveInput = Schema.Struct({
   botId: BotId,
   skillId: TrimmedNonEmptyString,
-  name: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH * 2)),
+  name: BotSkillName,
+  description: Schema.optional(BotSkillDescription),
   instructions: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_SKILL_MAX_LENGTH)),
   enabled: Schema.Boolean,
 });

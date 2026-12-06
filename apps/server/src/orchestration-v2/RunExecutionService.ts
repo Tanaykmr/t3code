@@ -42,6 +42,8 @@ import * as Stream from "effect/Stream";
 
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as BotTurnContext from "../bots/BotTurnContext.ts";
+import { botRoutineReplyInstruction, makeBotRoutineReplyBuffer } from "../bots/botRoutineReply.ts";
+import type { BotSkillTurnMessage } from "../bots/botSkills.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -678,6 +680,7 @@ export interface RunExecutionServiceV2StartRootRunInput {
     nodeIds: ReadonlyArray<NodeId>,
   ) => Effect.Effect<UnsettledWork, ProjectionStoreV2Error>;
   readonly message: ProviderAdapter.ProviderAdapterV2TurnMessage;
+  readonly botSkillMessage?: BotSkillTurnMessage;
   readonly modelSelection: ModelSelection;
   readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
 }
@@ -749,6 +752,10 @@ export const layer: Layer.Layer<
         // Stored root tool calls still open when the provider runtime was lost; nothing else ends them.
         readonly lostToolCalls?: ReadonlyArray<OrchestrationV2TurnItem>;
         readonly restoredHandoffs?: ReadonlyArray<OrchestrationV2ContextHandoff>;
+        readonly routineReply?: {
+          readonly quiet: boolean;
+          readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
+        };
         readonly terminal: ProviderTerminalEvent;
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
@@ -858,6 +865,9 @@ export const layer: Layer.Layer<
           ...runWithoutDelegatedCompletion,
           status: persistedStatus,
           completedAt,
+          ...(input.routineReply?.quiet === true && persistedStatus === "completed"
+            ? { quietRoutine: true as const }
+            : {}),
         };
         const finalizedRootNode: OrchestrationV2ExecutionNode = {
           ...input.rootNode,
@@ -897,6 +907,7 @@ export const layer: Layer.Layer<
                 ]
               : [],
           events: [
+            ...(input.routineReply?.events ?? []),
             ...cascadedSubagentEvents,
             ...(yield* interruptLostToolCalls({
               run: input.run,
@@ -1173,8 +1184,16 @@ export const layer: Layer.Layer<
           ) {
             return null;
           }
-          const botContext = yield* BotTurnContext.forProvider(botTurnContext, input.run.threadId);
-          return { responseStreamingMode, botContext };
+          const botContext = yield* BotTurnContext.forProvider(
+            botTurnContext,
+            input.run.threadId,
+            input.botSkillMessage,
+          );
+          const botRoutine =
+            rootTurnOrigin.scheduled &&
+            botTurnContext._tag === "Some" &&
+            (yield* botTurnContext.value.isDm(input.run.threadId));
+          return { responseStreamingMode, botContext, botRoutine };
         }).pipe(
           Effect.catchCause((cause) =>
             Effect.gen(function* () {
@@ -1221,7 +1240,10 @@ export const layer: Layer.Layer<
         if (preparation === null) {
           return;
         }
-        const { responseStreamingMode, botContext } = preparation;
+        const { responseStreamingMode, botContext, botRoutine } = preparation;
+        const routineReply = botRoutine
+          ? makeBotRoutineReplyBuffer(input.run.threadId, input.run.id)
+          : undefined;
         const terminalEvent = yield* Ref.make<ProviderTerminalEvent | null>(null);
         const latestTurnItemOrdinal = yield* Ref.make(input.providerTurnOrdinal * 100);
         const latestProviderThread = yield* Ref.make(input.providerThread);
@@ -1320,6 +1342,20 @@ export const layer: Layer.Layer<
           }
           const providerThread = yield* Ref.get(latestProviderThread);
           const openSubagents = yield* Ref.get(openRunOwnedSubagents);
+          const reply = routineReply?.finish(terminal.status === "completed");
+          const replyEvents =
+            reply === undefined
+              ? []
+              : (yield* Effect.forEach(reply.events, (event) =>
+                  providerEventIngestor.normalize({
+                    providerSessionId: input.providerSessionId,
+                    providerInstanceId: input.run.providerInstanceId,
+                    threadId: input.run.threadId,
+                    runId: input.run.id,
+                    nodeId: input.rootNode.id,
+                    event,
+                  }),
+                )).flat();
           const writeTerminal = Effect.fnUntraced(
             function* (settledTerminal: ProviderTerminalEvent) {
               const restoredHandoffs =
@@ -1357,6 +1393,9 @@ export const layer: Layer.Layer<
                 openRunOwnedSubagentsTerminal: terminal,
                 ...(abandonedProviderTurn === undefined ? {} : { abandonedProviderTurn }),
                 ...(restoredHandoffs === undefined ? {} : { restoredHandoffs }),
+                ...(reply === undefined
+                  ? {}
+                  : { routineReply: { quiet: reply.quiet, events: replyEvents } }),
                 terminal: settledTerminal,
                 failureItemPersisted: settledTerminal.status === "failed",
                 refreshAfterTurn,
@@ -1926,6 +1965,23 @@ export const layer: Layer.Layer<
           accepted: boolean;
         }) {
           if (!accepted) return;
+          if (routineReply?.capture(event)) {
+            if (
+              event.type === "turn_item.updated" &&
+              !reservedHeldTurnItemIds.has(event.turnItem.id)
+            ) {
+              yield* turnItemPositions.allocate({
+                threadId: event.turnItem.threadId,
+                turnItemId: event.turnItem.id,
+                runId: event.turnItem.runId,
+              });
+              reservedHeldTurnItemIds.add(event.turnItem.id);
+              yield* Ref.update(latestTurnItemOrdinal, (current) =>
+                Math.max(current, event.turnItem.ordinal),
+              );
+            }
+            return;
+          }
           if (
             event.type === "provider_turn.updated" &&
             event.providerTurn.runAttemptId === input.attempt.id &&
@@ -2278,6 +2334,7 @@ export const layer: Layer.Layer<
         yield* touchMcpCredential;
         const appContext = [
           ...botContext,
+          ...(botRoutine ? [botRoutineReplyInstruction] : []),
           ...(yield* McpAppModelContext.forProvider(mcpAppModelContext, input.run.threadId)),
         ];
         const turnInput = {

@@ -434,7 +434,8 @@ const decodeRow = Effect.fnUntraced(
       updatedAt: row.updated_at,
       nextRunAt: row.next_run_at,
       lastRunAt: row.last_run_at,
-      lastRunStatus: row.last_run_status,
+      lastRunStatus: row.last_run_status === "quiet" ? "succeeded" : row.last_run_status,
+      ...(row.last_run_status === "quiet" ? { lastRunQuiet: true } : {}),
       lastRunError: row.last_run_error,
       runCount: row.run_count,
       ...(webhook === undefined ? {} : { webhook }),
@@ -451,6 +452,9 @@ const decodeRow = Effect.fnUntraced(
       }),
     ),
 );
+
+const storedRunStatus = (task: ScheduledTask) =>
+  task.lastRunQuiet === true ? "quiet" : task.lastRunStatus;
 
 export const listDueTasks = Effect.fn("ScheduledTaskService.listDueTasks")(function* (
   now: DateTime.DateTime,
@@ -706,7 +710,7 @@ export const layer = Layer.effect(
           ${task.updatedAt},
           ${task.nextRunAt},
           ${task.lastRunAt},
-          ${task.lastRunStatus},
+          ${storedRunStatus(task)},
           ${task.lastRunError},
           ${task.runCount},
           ${webhook.token},
@@ -921,6 +925,17 @@ export const layer = Layer.effect(
       });
       if (run === null || !ThreadManagementService.isTerminalRunStatus(run.status)) return;
       if (run.status === "completed") {
+        if (run.quietRoutine === true) {
+          const updated = yield* sql`
+            UPDATE scheduled_tasks SET last_run_status = 'quiet', last_run_error = NULL
+            WHERE task_id = ${taskId} AND last_run_at = ${startedAtIso}
+              AND (last_run_status = 'succeeded'
+                OR (last_run_status = 'failed' AND last_run_error = ${HELD_OCCURRENCE_ERROR}))
+            RETURNING task_id
+          `;
+          if (updated.length > 0) yield* notifyChanged;
+          return;
+        }
         const removed = yield* sql`
           DELETE FROM scheduled_tasks
           WHERE task_id = ${taskId} AND last_run_at = ${startedAtIso}
@@ -1289,10 +1304,10 @@ export const layer = Layer.effect(
               runError === undefined
                 ? sql``
                 : sql`, last_run_status = CASE
-                    WHEN last_run_status IS ${task.lastRunStatus} AND last_run_error IS ${task.lastRunError}
+                    WHEN last_run_status IS ${storedRunStatus(task)} AND last_run_error IS ${task.lastRunError}
                     THEN 'failed' ELSE last_run_status END,
                   last_run_error = CASE
-                    WHEN last_run_status IS ${task.lastRunStatus} AND last_run_error IS ${task.lastRunError}
+                    WHEN last_run_status IS ${storedRunStatus(task)} AND last_run_error IS ${task.lastRunError}
                     THEN ${runError} ELSE last_run_error END`
             }
         WHERE task_id = ${task.id}
@@ -1622,6 +1637,7 @@ export const layer = Layer.effect(
           : nextRunAt({ enabled: input.enabled, schedule }, now),
         lastRunAt: existingTask?.lastRunAt ?? null,
         lastRunStatus: existingTask?.lastRunStatus ?? "never",
+        ...(existingTask?.lastRunQuiet === true ? { lastRunQuiet: true } : {}),
         lastRunError: existingTask?.lastRunError ?? null,
         runCount: existingTask?.runCount ?? 0,
       };

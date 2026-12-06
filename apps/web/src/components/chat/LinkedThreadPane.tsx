@@ -1,4 +1,5 @@
 import { isLinkedThreadWorking, linkedThreadFailure } from "@t3tools/client-runtime/linked-thread";
+import { withoutQuietRoutinePrompts } from "@t3tools/shared/orchestrationV2Timeline";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { EyeIcon, PlugIcon } from "lucide-react";
@@ -92,7 +93,17 @@ export function LinkedThread(props: {
   const { view, error, retry } = useLinkedThreadView(panelRef, surface, props.visible);
   const [turnItemSource] = useState(() => linkedThreadItemSource(surface));
   const label = surface.label;
-  const projection = view?.thread.projection ?? null;
+  const rawProjection = view?.thread.projection ?? null;
+  const visibleTurnItems =
+    rawProjection === null
+      ? null
+      : withoutQuietRoutinePrompts(rawProjection.visibleTurnItems, rawProjection.runs);
+  const projection =
+    rawProjection === null ||
+    visibleTurnItems === null ||
+    visibleTurnItems === rawProjection.visibleTurnItems
+      ? rawProjection
+      : { ...rawProjection, visibleTurnItems };
   const connection = useConnectLinkedEnvironment(panelRef, surface);
   const connectState = connection.state;
   const connecting = connectState.phase === "connecting";

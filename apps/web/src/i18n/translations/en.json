@@ -8448,6 +8448,11 @@
   "65964946aced5181": "CPU",
   "faced12be6d1df3c": "Total CPU across live child processes of the current server process. The desktop shell and other parent processes are not included.",
   "2f890e1e55af5ae5": "Memory",
+  "051c47f9f4f9e671": "Until {date} (UTC)",
+  "adc8bad9cfbe76be": "Outside context limit",
+  "6a148477feaacbcf": "Remove expiry",
+  "796c0569e00dacdc": "Until (optional, UTC)",
+  "361f3f7e89ded651": "Add memory",
   "b2109a1810b48460": "Total resident memory across live child processes of the current server process. The desktop shell and other parent processes are not included.",
   "53da9cef488e1c03": "Server PID",
   "0543ac8dca9dd4ba": "Loading live processes...",
@@ -13200,5 +13205,8 @@
   "f08da84c8b09cf78": "Boat rejected the saved key. Enter a new one.",
   "f184d081dd310d43": "Create a cloud machine on Boat that runs its own T3 Code.",
   "f4dc85a721acbe07": "Boat machines",
-  "fcc7f0496a2314f6": "Add a Boat API key under Settings → Environments → Boat machines on the server that should own the machine."
+  "fcc7f0496a2314f6": "Add a Boat API key under Settings → Environments → Boat machines on the server that should own the machine.",
+  "0e5a64d21655b51d": "To use a skill explicitly, start your message with {command}.",
+  "ddfbde0a22e9460f": "Skill description (optional)",
+  "e8c274230ef8799d": "Last run was quiet"
 }

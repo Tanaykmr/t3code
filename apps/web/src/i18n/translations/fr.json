@@ -8441,6 +8441,11 @@
   "65964946aced5181": "CPU",
   "faced12be6d1df3c": "CPU total des processus enfants actifs du processus serveur actuel. Le shell de bureau et les autres processus parents ne sont pas inclus.",
   "2f890e1e55af5ae5": "Mémoire",
+  "051c47f9f4f9e671": "Jusqu’au {date} (UTC)",
+  "adc8bad9cfbe76be": "Hors de la limite de contexte",
+  "6a148477feaacbcf": "Supprimer la date d’expiration",
+  "796c0569e00dacdc": "Jusqu’au (facultatif, UTC)",
+  "361f3f7e89ded651": "Ajouter un souvenir",
   "b2109a1810b48460": "Mémoire résidente totale des processus enfants actifs du processus serveur actuel. Le shell de bureau et les autres processus parents ne sont pas inclus.",
   "53da9cef488e1c03": "PID du serveur",
   "0543ac8dca9dd4ba": "Chargement des processus actifs...",
@@ -13191,5 +13196,8 @@
   "f08da84c8b09cf78": "Boat a refusé la clé enregistrée. Saisissez-en une nouvelle.",
   "f184d081dd310d43": "Créez une machine cloud sur Boat qui exécute sa propre instance de T3 Code.",
   "f4dc85a721acbe07": "Machines Boat",
-  "fcc7f0496a2314f6": "Ajoutez une clé API Boat dans Paramètres → Environnements → Machines Boat sur le serveur qui doit posséder la machine."
+  "fcc7f0496a2314f6": "Ajoutez une clé API Boat dans Paramètres → Environnements → Machines Boat sur le serveur qui doit posséder la machine.",
+  "0e5a64d21655b51d": "Pour utiliser explicitement une compétence, commencez votre message par {command}.",
+  "ddfbde0a22e9460f": "Description de la compétence (facultatif)",
+  "e8c274230ef8799d": "La dernière exécution n’a envoyé aucun rapport"
 }

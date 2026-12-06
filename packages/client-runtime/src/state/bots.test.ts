@@ -1,4 +1,5 @@
-import { BotId, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { BotId, EnvironmentId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -54,6 +55,40 @@ describe("bots", () => {
       }),
     ).toBe("idle");
     expect(botActivity({ latestRun: run("cancelled", "2026-01-01T00:00:02Z") })).toBe("idle");
+  });
+
+  it("does not mark a quiet routine unread", () => {
+    expect(
+      botActivity({
+        lastVisitedAt: "2026-01-01T00:00:01Z",
+        latestRun: {
+          status: "completed",
+          completedAt: "2026-01-01T00:00:02Z",
+          quietRoutine: true,
+        },
+      }),
+    ).toBe("idle");
+  });
+
+  it("keeps the earlier report unread after a quiet routine", () => {
+    expect(
+      botActivity({
+        lastVisitedAt: "2026-01-01T00:00:01Z",
+        source: {
+          latestVisibleMessage: {
+            id: MessageId.make("earlier-report"),
+            role: "assistant",
+            text: "CI failed",
+            updatedAt: DateTime.makeUnsafe("2026-01-01T00:00:02Z"),
+          },
+        },
+        latestRun: {
+          status: "completed",
+          completedAt: "2026-01-01T00:00:03Z",
+          quietRoutine: true,
+        },
+      }),
+    ).toBe("unread");
   });
 
   it("accepts only mention-safe names", () => {

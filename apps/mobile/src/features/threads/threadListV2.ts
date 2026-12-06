@@ -247,6 +247,7 @@ export function threadHasUnseenCompletion(
 ): boolean {
   const completedAt = thread.latestRun?.completedAt;
   if (!completedAt) return false;
+  if (thread.latestRun?.quietRoutine === true) return false;
   const status = thread.latestRun?.status;
   if (status === "interrupted" || status === "cancelled") return false;
   const completedAtMs = Date.parse(completedAt);

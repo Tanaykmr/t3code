@@ -5,7 +5,9 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   BOT_MEMORY_MAX_LENGTH,
+  BOT_SKILL_DESCRIPTION_MAX_LENGTH,
   BOT_SKILL_MAX_LENGTH,
+  BOT_SKILL_NAME_MAX_LENGTH,
   type BotId,
   type BotSkill,
   type EnvironmentId,
@@ -45,6 +47,7 @@ export function BotKnowledgeSections(props: {
     label: "bot knowledge delete",
   });
   const [memoryDraft, setMemoryDraft] = useState("");
+  const [memoryExpiryDraft, setMemoryExpiryDraft] = useState("");
   const canSaveMemory = useAtomValue(
     serverEnvironment.saveBotMemory.permissionAtom(props.environmentId),
   );
@@ -54,7 +57,11 @@ export function BotKnowledgeSections(props: {
   const canDelete = useAtomValue(
     serverEnvironment.deleteBotKnowledge.permissionAtom(props.environmentId),
   );
-  const [skillDraft, setSkillDraft] = useState<{ name: string; instructions: string } | null>(null);
+  const [skillDraft, setSkillDraft] = useState<{
+    name: string;
+    description: string;
+    instructions: string;
+  } | null>(null);
 
   const report = (result: Awaited<ReturnType<typeof remove>>) => {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -91,10 +98,41 @@ export function BotKnowledgeSections(props: {
         <ul className="flex flex-col gap-1.5">
           {(knowledge?.memories ?? []).map((memory) => (
             <li key={memory.id} className="group/memory flex items-start gap-2 text-xs">
-              <span className="min-w-0 flex-1 text-foreground/80">{memory.text}</span>
-              <span className="shrink-0 text-muted-foreground">
-                {memory.source === "bot" ? gt("from chat") : gt("added")}
-              </span>
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-foreground/80">{memory.text}</p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
+                  <span>{memory.source === "bot" ? gt("from chat") : gt("added")}</span>
+                  {memory.expiresOn ? (
+                    <span>{gt("Until {date} (UTC)", { date: memory.expiresOn })}</span>
+                  ) : null}
+                  {memory.contextStatus === "expired" ? (
+                    <span className="font-medium">{gt("Expired")}</span>
+                  ) : memory.contextStatus === "omitted" ? (
+                    <span className="font-medium">{gt("Outside context limit")}</span>
+                  ) : null}
+                  {memory.expiresOn && canSaveMemory ? (
+                    <Button
+                      size="xs"
+                      variant="ghost-muted"
+                      onClick={async () =>
+                        report(
+                          await saveMemory({
+                            ...target,
+                            input: {
+                              botId: props.botId,
+                              memoryId: memory.id,
+                              text: memory.text,
+                              expiresOn: null,
+                            },
+                          }),
+                        )
+                      }
+                    >
+                      <T>Remove expiry</T>
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
               <Button
                 size="icon-xs"
                 variant="ghost-muted"
@@ -115,7 +153,7 @@ export function BotKnowledgeSections(props: {
           ))}
         </ul>
         <form
-          className="flex gap-1.5"
+          className="flex flex-col gap-1.5"
           onSubmit={async (event) => {
             event.preventDefault();
             const text = memoryDraft.trim();
@@ -123,10 +161,18 @@ export function BotKnowledgeSections(props: {
             const saved = report(
               await saveMemory({
                 ...target,
-                input: { botId: props.botId, memoryId: randomUUID(), text },
+                input: {
+                  botId: props.botId,
+                  memoryId: randomUUID(),
+                  text,
+                  expiresOn: memoryExpiryDraft || null,
+                },
               }),
             );
-            if (saved) setMemoryDraft("");
+            if (saved) {
+              setMemoryDraft("");
+              setMemoryExpiryDraft("");
+            }
           }}
         >
           <Input
@@ -139,6 +185,23 @@ export function BotKnowledgeSections(props: {
             value={memoryDraft}
             onChange={(event) => setMemoryDraft(event.target.value)}
           />
+          {canSaveMemory && memoryDraft.trim() !== "" ? (
+            <div className="flex flex-wrap items-end gap-1.5">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-2xs text-muted-foreground">
+                <T>Until (optional, UTC)</T>
+                <Input
+                  nativeInput
+                  type="date"
+                  size="sm"
+                  value={memoryExpiryDraft}
+                  onChange={(event) => setMemoryExpiryDraft(event.target.value)}
+                />
+              </label>
+              <Button size="xs" type="submit">
+                <T>Add memory</T>
+              </Button>
+            </div>
+          ) : null}
         </form>
       </div>
       <div className="mt-2 flex flex-col gap-2 border-t border-border/65 px-2.5 pt-3">
@@ -151,11 +214,16 @@ export function BotKnowledgeSections(props: {
             variant="ghost-muted"
             aria-label={gt("Add skill")}
             disabled={!canSaveSkill}
-            onClick={() => setSkillDraft({ name: "", instructions: "" })}
+            onClick={() => setSkillDraft({ name: "", description: "", instructions: "" })}
           >
             <PlusIcon aria-hidden />
           </Button>
         </div>
+        <p className="text-xs text-muted-foreground">
+          {gt("To use a skill explicitly, start your message with {command}.", {
+            command: "/skill <name>",
+          })}
+        </p>
         <ul className="flex flex-col gap-1.5">
           {(knowledge?.skills ?? []).map((skill) => (
             <li key={skill.id} className="flex items-center gap-2 text-xs">
@@ -166,7 +234,12 @@ export function BotKnowledgeSections(props: {
                 aria-label={gt("Use {skill}", { skill: skill.name })}
                 onCheckedChange={(checked) => void toggleSkill(skill, checked)}
               />
-              <span className="min-w-0 flex-1 truncate text-foreground/80">{skill.name}</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-foreground/80">{skill.name}</div>
+                {skill.description ? (
+                  <div className="text-muted-foreground">{skill.description}</div>
+                ) : null}
+              </div>
               <Button
                 size="icon-xs"
                 variant="ghost-muted"
@@ -199,6 +272,7 @@ export function BotKnowledgeSections(props: {
                     botId: props.botId,
                     skillId: randomUUID(),
                     name: skillDraft.name.trim(),
+                    description: skillDraft.description.trim(),
                     instructions: skillDraft.instructions.trim(),
                     enabled: true,
                   },
@@ -210,10 +284,22 @@ export function BotKnowledgeSections(props: {
             <Input
               nativeInput
               size="sm"
+              maxLength={BOT_SKILL_NAME_MAX_LENGTH}
               placeholder={gt("Skill name")}
               aria-label={gt("Skill name")}
               value={skillDraft.name}
               onChange={(event) => setSkillDraft({ ...skillDraft, name: event.target.value })}
+            />
+            <Input
+              nativeInput
+              size="sm"
+              maxLength={BOT_SKILL_DESCRIPTION_MAX_LENGTH}
+              placeholder={gt("Skill description (optional)")}
+              aria-label={gt("Skill description (optional)")}
+              value={skillDraft.description}
+              onChange={(event) =>
+                setSkillDraft({ ...skillDraft, description: event.target.value })
+              }
             />
             <Textarea
               rows={3}

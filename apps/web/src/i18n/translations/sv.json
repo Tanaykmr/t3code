@@ -8446,6 +8446,11 @@
   "65964946aced5181": "CPU",
   "faced12be6d1df3c": "Total CPU för aktiva underordnade processer till den aktuella serverprocessen. Skrivbordsskalet och andra överordnade processer ingår inte.",
   "2f890e1e55af5ae5": "Minne",
+  "051c47f9f4f9e671": "Till och med {date} (UTC)",
+  "adc8bad9cfbe76be": "Utanför kontextgränsen",
+  "6a148477feaacbcf": "Ta bort slutdatum",
+  "796c0569e00dacdc": "Till och med (valfritt, UTC)",
+  "361f3f7e89ded651": "Lägg till minne",
   "b2109a1810b48460": "Totalt residentminne för aktiva underordnade processer till den aktuella serverprocessen. Skrivbordsskalet och andra överordnade processer ingår inte.",
   "53da9cef488e1c03": "Serverns PID",
   "0543ac8dca9dd4ba": "Läser in aktiva processer...",
@@ -13198,5 +13203,8 @@
   "f08da84c8b09cf78": "Boat avvisade den sparade nyckeln. Ange en ny.",
   "f184d081dd310d43": "Skapa en molndator på Boat som kör sin egen T3 Code.",
   "f4dc85a721acbe07": "Boat-datorer",
-  "fcc7f0496a2314f6": "Lägg till en Boat-API-nyckel i Inställningar → Miljöer → Boat-datorer på servern som ska äga datorn."
+  "fcc7f0496a2314f6": "Lägg till en Boat-API-nyckel i Inställningar → Miljöer → Boat-datorer på servern som ska äga datorn.",
+  "0e5a64d21655b51d": "Om du vill använda en färdighet uttryckligen, börja ditt meddelande med {command}.",
+  "ddfbde0a22e9460f": "Beskrivning av färdighet (valfritt)",
+  "e8c274230ef8799d": "Den senaste körningen skickade ingen rapport"
 }

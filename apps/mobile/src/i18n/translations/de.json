@@ -5727,6 +5727,14 @@
   "2ce3ee3cba7178e4": "Nachricht an {room}",
   "2d48325473622a7d": "Bot konnte nicht wiederhergestellt werden",
   "2f890e1e55af5ae5": "Gedächtnis",
+  "eea47beb0f1ef5a7": "Gib ein gültiges Datum im Format YYYY-MM-DD ein.",
+  "051c47f9f4f9e671": "Bis {date} (UTC)",
+  "43821aa7ab710301": "Abgelaufen",
+  "adc8bad9cfbe76be": "Außerhalb des Kontextlimits",
+  "23a4c1c6e4f99342": "Ablaufdatum entfernen",
+  "9203a407e0b8f8ed": "Bis (optional, UTC)",
+  "dc839a85afc344d0": "YYYY-MM-DD",
+  "b86d1fc542760652": "Erinnerung hinzufügen",
   "30dd7ea55355094b": "Bots suchen",
   "31d9d11f5da0157e": "Erstelle zuerst einen Bot.",
   "36ad44caee9f4cfd": "Erstelle einen Bot mit eigener Persona und privatem Chat.",
@@ -5865,5 +5873,8 @@
   "eba6f410ffc4c9f8": "Wird gelöscht",
   "f08da84c8b09cf78": "Boat hat den gespeicherten Schlüssel abgelehnt. Gib einen neuen ein.",
   "f4dc85a721acbe07": "Boat-Rechner",
-  "f8834c10f2f6ffca": "Zeigt Rechneraktionen"
+  "f8834c10f2f6ffca": "Zeigt Rechneraktionen",
+  "0e5a64d21655b51d": "Um einen Skill ausdrücklich zu verwenden, beginne deine Nachricht mit {command}.",
+  "ddfbde0a22e9460f": "Skill-Beschreibung (optional)",
+  "e8c274230ef8799d": "Der letzte Lauf blieb still"
 }

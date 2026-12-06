@@ -20,6 +20,7 @@ import * as Stream from "effect/Stream";
 
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as BotTurnContext from "../bots/BotTurnContext.ts";
+import { botSkillPrompt, directBotSkillCommand } from "../bots/botSkills.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -450,10 +451,25 @@ export const layer: Layer.Layer<
               cause: "The persisted steering message or target run is missing.",
             });
           }
+          const botContext = yield* BotTurnContext.forProvider(
+            botTurnContext,
+            input.threadId,
+            message,
+          );
           const appContext = [
-            ...(yield* BotTurnContext.forProvider(botTurnContext, input.threadId)),
+            ...botContext,
             ...(yield* McpAppModelContext.forProvider(mcpAppModelContext, input.threadId)),
           ];
+          const messageText = withMessageSenderNote(
+            message,
+            projectComposerContextForProvider({
+              text: message.text,
+              records: message.context?.records ?? [],
+            }),
+          );
+          const botSkillCommand =
+            directBotSkillCommand(message) !== undefined &&
+            botContext.some((entry) => entry.key === "t3_bot_skills");
           yield* loaded.session.value
             .steerTurn({
               threadId: input.threadId,
@@ -466,13 +482,7 @@ export const layer: Layer.Layer<
               ...(appContext.length === 0 ? {} : { appContext }),
               message: {
                 messageId: message.id,
-                text: withMessageSenderNote(
-                  message,
-                  projectComposerContextForProvider({
-                    text: message.text,
-                    records: message.context?.records ?? [],
-                  }),
-                ),
+                text: botSkillCommand ? botSkillPrompt(messageText) : messageText,
                 attachments: message.attachments,
                 createdBy: message.createdBy,
                 creationSource: message.creationSource,

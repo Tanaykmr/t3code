@@ -49,7 +49,10 @@ describe("projectThreadAwarenessV2", () => {
     ...overrides,
   });
 
-  it("does not announce completion after a manual stop", () => {
+  it.each([
+    ["a manual stop", { latestRunStopRequested: true }],
+    ["a quiet routine", { latestRunQuietRoutine: true }],
+  ] as const)("does not announce completion after %s", (_, quiet) => {
     const input = {
       environmentId: "env-1" as EnvironmentId,
       project,
@@ -59,7 +62,7 @@ describe("projectThreadAwarenessV2", () => {
     expect(
       projectThreadAwarenessV2({
         ...input,
-        thread: { ...input.thread, latestRunStopRequested: true },
+        thread: { ...input.thread, ...quiet },
       }),
     ).toBeNull();
   });

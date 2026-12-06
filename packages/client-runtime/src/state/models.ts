@@ -83,6 +83,7 @@ export interface EnvironmentThreadStructure {
 export interface ThreadRunSummary {
   readonly runId: RunId;
   readonly status: OrchestrationV2RunStatus;
+  readonly quietRoutine?: true;
   readonly requestedAt: string | null;
   readonly startedAt: string | null;
   readonly completedAt: string | null;
@@ -298,6 +299,7 @@ export function presentThreadShell(
                 : null
               : nullableIso(thread.latestRunCompletedAt),
           assistantMessageId: null,
+          ...(thread.latestRunQuietRoutine === true ? { quietRoutine: true as const } : {}),
         } satisfies ThreadRunSummary);
   const runtime = shellRuntime(thread);
   return {

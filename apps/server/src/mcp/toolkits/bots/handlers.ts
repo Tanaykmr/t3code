@@ -51,7 +51,11 @@ const handlers = {
       const threadId = yield* callerThread;
       const knowledge = yield* BotKnowledgeService.BotKnowledgeService;
       return yield* knowledge
-        .rememberFromThread({ threadId, text: input.memory })
+        .rememberFromThread({
+          threadId,
+          text: input.memory,
+          ...(input.expiresOn === undefined ? {} : { expiresOn: input.expiresOn }),
+        })
         .pipe(Effect.mapError(toFailure));
     }),
   ),
@@ -63,6 +67,15 @@ const handlers = {
         .forgetFromThread({ threadId, memoryId: input.memoryId })
         .pipe(Effect.mapError(toFailure));
       return { forgotten: input.memoryId };
+    }),
+  ),
+  t3_bot_skill: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const threadId = yield* callerThread;
+      const knowledge = yield* BotKnowledgeService.BotKnowledgeService;
+      return yield* knowledge
+        .readSkillFromThread({ threadId, name: input.name })
+        .pipe(Effect.mapError(toFailure));
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof BotsToolkit.tools>;

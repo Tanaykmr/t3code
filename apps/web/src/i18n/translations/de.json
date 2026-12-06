@@ -8440,6 +8440,11 @@
   "65964946aced5181": "CPU",
   "faced12be6d1df3c": "Gesamte CPU-Last aller laufenden Unterprozesse des aktuellen Serverprozesses. Die Desktop-Shell und andere übergeordnete Prozesse sind nicht enthalten.",
   "2f890e1e55af5ae5": "Arbeitsspeicher",
+  "051c47f9f4f9e671": "Bis {date} (UTC)",
+  "adc8bad9cfbe76be": "Außerhalb des Kontextlimits",
+  "6a148477feaacbcf": "Ablaufdatum entfernen",
+  "796c0569e00dacdc": "Bis (optional, UTC)",
+  "361f3f7e89ded651": "Erinnerung hinzufügen",
   "b2109a1810b48460": "Gesamter residenter Speicher aller laufenden Unterprozesse des aktuellen Serverprozesses. Die Desktop-Shell und andere übergeordnete Prozesse sind nicht enthalten.",
   "53da9cef488e1c03": "Server-PID",
   "0543ac8dca9dd4ba": "Laufende Prozesse werden geladen...",
@@ -13191,5 +13196,8 @@
   "f08da84c8b09cf78": "Boat hat den gespeicherten Schlüssel abgelehnt. Gib einen neuen ein.",
   "f184d081dd310d43": "Erstelle einen Cloud-Rechner auf Boat, auf dem ein eigenes T3 Code läuft.",
   "f4dc85a721acbe07": "Boat-Rechner",
-  "fcc7f0496a2314f6": "Füge auf dem Server, dem der Rechner gehören soll, unter Einstellungen → Umgebungen → Boat-Rechner einen Boat-API-Schlüssel hinzu."
+  "fcc7f0496a2314f6": "Füge auf dem Server, dem der Rechner gehören soll, unter Einstellungen → Umgebungen → Boat-Rechner einen Boat-API-Schlüssel hinzu.",
+  "0e5a64d21655b51d": "Um einen Skill ausdrücklich zu verwenden, beginne deine Nachricht mit {command}.",
+  "ddfbde0a22e9460f": "Skill-Beschreibung (optional)",
+  "e8c274230ef8799d": "Der letzte Lauf blieb still"
 }

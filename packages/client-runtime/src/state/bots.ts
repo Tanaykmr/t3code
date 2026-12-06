@@ -1,4 +1,11 @@
-import type { Bot, BotMention, BotRoom, EnvironmentId } from "@t3tools/contracts";
+import type {
+  Bot,
+  BotMention,
+  BotRoom,
+  EnvironmentId,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 
 import { scopedThreadKey } from "../environment/scoped.ts";
 
@@ -115,9 +122,11 @@ export function sortBots(entries: ReadonlyArray<EnvironmentBot>): ReadonlyArray<
 
 interface BotDmShell {
   readonly lastVisitedAt?: string | null | undefined;
+  readonly source?: Pick<OrchestrationV2ThreadShell, "latestVisibleMessage">;
   readonly latestRun: {
     readonly status: string;
     readonly completedAt: string | null;
+    readonly quietRoutine?: true;
   } | null;
 }
 
@@ -134,8 +143,15 @@ export function botActivity(shell: BotDmShell | null): BotActivity {
   if (run.completedAt === null || run.status === "interrupted" || run.status === "cancelled") {
     return "idle";
   }
+  const previousReplyAt = shell?.source?.latestVisibleMessage?.updatedAt;
+  const replyAt =
+    run.quietRoutine === true
+      ? previousReplyAt === undefined
+        ? null
+        : DateTime.toEpochMillis(previousReplyAt)
+      : Date.parse(run.completedAt);
   const visitedAt = shell?.lastVisitedAt ? Date.parse(shell.lastVisitedAt) : Number.NaN;
-  return Number.isNaN(visitedAt) || Date.parse(run.completedAt) > visitedAt ? "unread" : "idle";
+  return replyAt !== null && (Number.isNaN(visitedAt) || replyAt > visitedAt) ? "unread" : "idle";
 }
 
 /** A new bot's name: a mention token, so letters, digits, `_`, `.` and `-` only. */

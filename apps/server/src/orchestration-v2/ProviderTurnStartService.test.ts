@@ -46,6 +46,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
+import * as BotTurnContext from "../bots/BotTurnContext.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -474,6 +475,7 @@ it.each([
 
 function makeLocalCommandHarness(input: {
   readonly text: string;
+  readonly botDm?: boolean;
   readonly manualContinuation?: boolean;
   readonly nativeResumeUnsupported?: boolean;
   readonly steeringRestart?: boolean;
@@ -1370,6 +1372,9 @@ function makeLocalCommandHarness(input: {
             }),
         }),
         IdAllocator.layer,
+        ...(input.botDm === true
+          ? [Layer.mock(BotTurnContext.BotTurnContext)({ isDm: () => Effect.succeed(true) })]
+          : []),
         Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
         Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
           runForThread: input.runSetup ?? (() => Effect.succeed({ status: "no-script" })),
@@ -2120,6 +2125,29 @@ effectIt.effect("leaves a managed worktree folder without .git that holds user f
     expect(harness.createWorktree).not.toHaveBeenCalled();
     expect(yield* fileSystem.readFileString(path.join(worktreePath, "notes.md"))).toBe("keep me");
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+effectIt.effect.each([true, false])(
+  "routes /skill as a bot command only in a bot DM (%s)",
+  (botDm) =>
+    Effect.gen(function* () {
+      const text = "/skill Release notes\nSummarize the latest changes.";
+      const harness = makeLocalCommandHarness({
+        text,
+        botDm,
+        previousTurn: { runStatus: "completed", turnStatus: "completed" },
+      });
+      harness.tryHandlePromptCommand.mockReturnValue(Effect.succeed(false));
+
+      yield* harness.start;
+
+      expect(harness.tryHandlePromptCommand).toHaveBeenCalledTimes(botDm ? 0 : 1);
+      expect(harness.startRootRun.mock.calls[0]?.[0]).toMatchObject({
+        message: { text: botDm ? `Bot skill command:\n${text}` : text },
+        botSkillMessage: { text, createdBy: "user" },
+      });
+      expect(harness.projection().messages.at(-1)?.text).toBe(text);
+    }),
 );
 
 effectIt.effect.each([

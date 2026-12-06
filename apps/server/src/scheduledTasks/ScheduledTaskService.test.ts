@@ -426,12 +426,18 @@ it.effect.each([
   { status: "failed", error: "Weekly usage limit reached", heldWarning: true },
   { status: "interrupted", error: "The run was stopped.", heldWarning: false },
   { status: "cancelled", error: "The run was cancelled.", heldWarning: false },
+  { status: "completed", error: null, heldWarning: false },
 ] as const)("a run that ends $status after its message was accepted records it", (outcome) =>
   Effect.gen(function* () {
     const projectId = ProjectId.make("project:test");
     const ended = yield* Deferred.make<void>();
     const sent = yield* Ref.make("");
-    const run = { id: "run:2", status: outcome.status, rootNodeId: "node:root" };
+    const run = {
+      id: "run:2",
+      status: outcome.status,
+      rootNodeId: "node:root",
+      ...(outcome.status === "completed" ? { quietRoutine: true } : {}),
+    };
     const layer = ScheduledTaskService.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
@@ -502,16 +508,26 @@ it.effect.each([
           last_run_error = 'A previous occurrence is held in the thread queue. Resume or remove it to run this task again.'
           WHERE task_id = ${task.id}`;
       }
-      const failed = yield* service.subscribeList().pipe(
+      const quiet = outcome.status === "completed" ? true : undefined;
+      const finalStatus = quiet === true ? "succeeded" : "failed";
+      const settled = yield* service.subscribeList().pipe(
         Stream.map(({ tasks }) => tasks.find((candidate) => candidate.id === task.id)),
-        Stream.filter((current) => current?.lastRunError === outcome.error),
+        Stream.filter(
+          (current) =>
+            current?.lastRunStatus === finalStatus &&
+            current.lastRunError === outcome.error &&
+            current.lastRunQuiet === quiet,
+        ),
         Stream.runHead,
         Effect.forkChild,
       );
       yield* Deferred.succeed(ended, undefined);
-      const recorded = Option.getOrUndefined(yield* Fiber.join(failed));
+      const recorded = Option.getOrUndefined(yield* Fiber.join(settled));
+      assert.equal(recorded?.lastRunStatus, finalStatus);
+      assert.equal(recorded?.lastRunQuiet, quiet);
       assert.equal(recorded?.lastRunError, outcome.error);
       assert.equal(recorded?.runCount, 1);
+      assert.isNotNull(recorded?.lastRunAt);
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
