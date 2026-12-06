@@ -277,7 +277,7 @@ const runGit = Effect.fn("runGit")(function* (
   return stdout;
 });
 
-const applyReferenceRepoSync = Effect.fn("applyReferenceRepoSync")(function* (
+export const applyReferenceRepoSync = Effect.fn("applyReferenceRepoSync")(function* (
   rootDir: string,
   plan: ReferenceRepoSyncPlan,
 ) {
@@ -299,8 +299,17 @@ const applyReferenceRepoSync = Effect.fn("applyReferenceRepoSync")(function* (
   const checkout = path.join(tempDir, "checkout");
   yield* runGit(plan, rootDir, [...plan.cloneArgs, checkout]);
   const commit = (yield* runGit(plan, checkout, ["rev-parse", "HEAD"])).trim();
+  // Submodules check out as empty dirs; an empty dir at a path the index holds as a
+  // gitlink keeps that gitlink through `git add --all`, so drop them to stage removal.
+  const gitlinkPaths = (yield* runGit(plan, checkout, ["ls-files", "--stage", "-z"]))
+    .split("\0")
+    .filter((entry) => entry.startsWith("160000 "))
+    .map((entry) => entry.slice(entry.indexOf("\t") + 1));
 
   yield* Effect.gen(function* () {
+    for (const gitlinkPath of gitlinkPaths) {
+      yield* fs.remove(path.join(checkout, gitlinkPath), { recursive: true, force: true });
+    }
     yield* fs.remove(path.join(checkout, ".git"), { recursive: true });
     yield* fs.remove(target, { recursive: true, force: true });
     yield* fs.rename(checkout, target);
