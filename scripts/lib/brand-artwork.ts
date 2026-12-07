@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - Standalone Node icon exporter.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import sharp from "sharp";
