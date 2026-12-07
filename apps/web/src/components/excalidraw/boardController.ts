@@ -275,7 +275,7 @@ export class BoardController {
       return;
     }
     const records = agentRunRecords(view.elements, intro.runStartedAt).filter(
-      (record) => !this.session.drafts.has(record.id),
+      (record) => !this.session.drafts.has(record.id) && !this.session.shown.has(record.id),
     );
     const steps = planAgentDraw(intro.effect, records);
     if (steps.length === 0) return;
@@ -435,6 +435,7 @@ export class BoardController {
         this.session,
         elements as ReadonlyArray<BoardElement>,
         appState.viewBackgroundColor,
+        this.revealing,
       );
     // A change to drafts can release records that were held behind them.
     if (wasHeld || edited) this.showCanonical();

@@ -134,6 +134,12 @@ describe("board sync", () => {
     );
   });
 
+  it("never deletes a committed record the editor is holding back", () => {
+    const session = synced([element("a"), element("b")]);
+    expect(observeEditor(session, [element("b")], "#ffffff", new Set(["a"]))).toBe(false);
+    expect(take(session)).toBeNull();
+  });
+
   it("sends each new image with its bytes and holds images whose bytes are missing", () => {
     const session = synced([]);
     const images = Array.from({ length: 10 }, (_, index) =>
