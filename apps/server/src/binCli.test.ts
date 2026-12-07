@@ -17,6 +17,20 @@ import {
   persistServerRuntimeState,
 } from "./serverRuntimeState.ts";
 
+it.live("brands CLI help as Talos without renaming the command", () =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const stdout = yield* spawner.string(
+      ChildProcess.make(process.execPath, [
+        NodeURL.fileURLToPath(new URL("./bin.ts", import.meta.url)),
+        "--help",
+      ]),
+    );
+    assert.include(stdout, "Run Talos in this terminal");
+    assert.include(stdout, "t3 up");
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.live("keeps migration warnings out of JSON thread output", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

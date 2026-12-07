@@ -12,6 +12,7 @@ import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
 import serverPackageJson from "../apps/server/package.json" with { type: "json" };
 
@@ -35,8 +36,7 @@ export function npmLauncherPackageManifest(version: string, databaseMigration: n
   return {
     name: NPM_LAUNCHER_PACKAGE_NAME,
     version,
-    description:
-      "T3 Code CLI. Downloads the self-contained executable for this platform from the GitHub Release.",
+    description: `CLI launcher for ${PRODUCT_NAME}. Downloads the upstream T3 Code executable by default, or uses the mirror in T3CODE_RELEASE_BASE_URL.`,
     license: serverPackageJson.license,
     repository: serverPackageJson.repository,
     bin: { t3: "./bin/t3.mjs" },
