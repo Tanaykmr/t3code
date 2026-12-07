@@ -454,6 +454,34 @@ describe("boardController agent drawing", () => {
     }));
 
   it.each([
+    ["the agent deletes an element it is drawing", "delete"],
+    ["a snapshot replaces the scene", "snapshot"],
+  ] as const)("stops the drawing and shows the latest scene when %s", (_, update) =>
+    withDom(() => {
+      const key = `supersede-${update}`;
+      const { board, shown } = open(key, []);
+      board.setOverlayHost({} as HTMLElement);
+      board.setView(delta(key, [shape("1"), shape("2")], ["1", "2"]), {
+        effect: "draw-on",
+        agentActive: true,
+      });
+      expect(shown()).toEqual([]);
+      const next =
+        update === "delete"
+          ? delta(key, [{ ...shape("1"), version: 2, isDeleted: true }, shape("2")], ["1"])
+          : { ...delta(key, [shape("2")], []), changed: "all" as const, mutationId: null };
+      board.setView(
+        { ...next, board: { ...ready(key).board, revision: 2 } },
+        { effect: "draw-on", agentActive: true },
+      );
+      expect(overlay.dispose).toHaveBeenCalledOnce();
+      expect(listeners.size).toBe(0);
+      expect(shown()).toEqual(update === "delete" ? ["1", "2"] : ["2"]);
+      board.detach();
+    }),
+  );
+
+  it.each([
     ["a newer batch arrives", "batch"],
     ["the page is hidden", "hidden"],
     ["the panel closes", "detach"],

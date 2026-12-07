@@ -305,6 +305,8 @@ export class BoardController {
   }
 
   private startReveal(view: ReadyBoardView, draw: BoardDrawInput) {
+    // A newer view lands the rest of the previous drawing at once; the caller repaints after.
+    this.stopReveal();
     const { api } = this;
     if (api === null || draw.effect === "off" || document.visibilityState === "hidden") return;
     const shown = new Set(
@@ -321,8 +323,6 @@ export class BoardController {
     });
     const steps = planAgentDraw(draw.effect, candidates);
     if (steps.length === 0) return;
-    // A newer batch lands the rest of the previous one at once; the caller repaints after.
-    this.stopReveal();
     this.beginReveal(api, steps, candidates);
   }
 
