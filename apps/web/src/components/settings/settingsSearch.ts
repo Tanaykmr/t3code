@@ -409,6 +409,14 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("latex tex katex equations formulas markdown")],
   },
   {
+    id: "board-draw-effect",
+    title: msg("Agent drawing"),
+    to: "/settings/appearance",
+    searchTerms: [
+      msg("board excalidraw whiteboard diagram animation draw on stagger one by one trace pen"),
+    ],
+  },
+  {
     id: "panel-animations",
     title: msg("Panel animations"),
     to: "/settings/appearance",
