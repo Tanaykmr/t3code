@@ -355,12 +355,24 @@ export function boatOffersKeySetup(
  */
 export function createBoatAutoConnect() {
   const wanted = new Set<string>();
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
   return {
     request(receipt: Pick<BoatOperationReceipt, "managedId">, controller: EnvironmentId) {
       wanted.add(`${controller}:${receipt.managedId}`);
+      notify();
+    },
+    /** Lets an app-level owner watch Boat state only while a request is waiting. */
+    hasPending: () => wanted.size > 0,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
     },
     /** Rows to connect now; each is handed out once, and settled or failed rows are dropped. */
     take(rows: ReadonlyArray<BoatRow>): ReadonlyArray<BoatRow> {
+      const before = wanted.size;
       const ready: Array<BoatRow> = [];
       for (const row of rows) {
         if (!wanted.has(row.key)) continue;
@@ -369,6 +381,7 @@ export function createBoatAutoConnect() {
           wanted.delete(row.key);
         }
       }
+      if (wanted.size !== before) notify();
       return ready;
     },
   };

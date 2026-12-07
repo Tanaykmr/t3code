@@ -241,6 +241,18 @@ describe("Boat connect", () => {
     expect(auto.take(unpaired())).toEqual([]);
   });
 
+  it("tells its owner when requests start and when the last one settles", () => {
+    const auto = createBoatAutoConnect();
+    const changes: Array<boolean> = [];
+    const unsubscribe = auto.subscribe(() => changes.push(auto.hasPending()));
+    expect(auto.hasPending()).toBe(false);
+    auto.request({ managedId: BoatManagedId.make("boat_running") }, CONTROLLER);
+    expect(auto.take(unpaired()).map((row) => row.server.managedId)).toEqual(["boat_running"]);
+    unsubscribe();
+    auto.request({ managedId: BoatManagedId.make("boat_running") }, CONTROLLER);
+    expect(changes).toEqual([true, false]);
+  });
+
   it("forgets a request whose machine failed instead of connecting it later", () => {
     const auto = createBoatAutoConnect();
     auto.request({ managedId: BoatManagedId.make("boat_failed") }, CONTROLLER);
