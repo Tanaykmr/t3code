@@ -13,6 +13,13 @@ import { appAtomRegistry } from "./rpc/atomRegistry";
 import { boardEnvironment } from "./state/board";
 import { readEnvironmentScope } from "./state/session";
 
+const agentOpenedBoards = new Map<string, RunId>();
+
+/** The run whose live drawing opened this thread's board, so that first batch is drawn in. */
+export function agentOpenedBoardRun(threadRef: ScopedThreadRef): RunId | undefined {
+  return agentOpenedBoards.get(scopedThreadKey(threadRef));
+}
+
 /** Opening the board from an explicit action creates it; reopening a closed panel does not. */
 export function openThreadBoard(threadRef: ScopedThreadRef): void {
   useRightPanelStore.getState().open(threadRef, "excalidraw");
@@ -49,12 +56,14 @@ export function useAgentBoardReveal(
           return;
         revealed = event.value;
         const panels = useRightPanelStore.getState();
-        panels.openProactive(
+        const opened = panels.openProactive(
           ref,
           { id: "excalidraw", kind: "excalidraw", turnId: event.value.runId },
           panels.getUserActionRevision(ref),
           true,
         );
+        if (opened && event.value.runId !== undefined)
+          agentOpenedBoards.set(key, event.value.runId);
       },
     );
     const stopCloses = useRightPanelStore.subscribe((next, previous) => {

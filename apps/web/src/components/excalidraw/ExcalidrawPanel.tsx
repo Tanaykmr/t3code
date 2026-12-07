@@ -7,13 +7,17 @@ import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/co
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useLocale } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { agentOpenedBoardRun } from "../../openThreadBoard";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { boardEnvironment } from "../../state/board";
-import { useServerConfigs } from "../../state/entities";
+import { useQuietThreadShell, useServerConfigs } from "../../state/entities";
 import { useConnectedEnvironmentIds } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
+import { resolveBoardDrawEffect } from "./agentDraw";
 import { type ReadyBoardView, boardController } from "./boardController";
 
 declare global {
@@ -125,8 +129,21 @@ function BoardEditor(props: {
   const saveState = useSyncExternalStore(controller.subscribe, controller.getSaveState);
   const rejection = useSyncExternalStore(controller.subscribe, controller.getRejection);
   const composing = useRef(false);
+  const overlayHost = useRef<HTMLDivElement>(null);
+  const drawSetting = useClientSettings((settings) => settings.boardDrawEffect);
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const drawEffect = resolveBoardDrawEffect(drawSetting, { reducedMotion });
+  const runtime = useQuietThreadShell(threadRef)?.runtime ?? null;
+  const agentActive = (runtime?.activeRunId ?? null) !== null;
   const [initialData] = useState(() => {
-    const scene = controller.initialScene(view);
+    const runId = runtime?.activeRunId ?? null;
+    const runStartedAt = Date.parse(runtime?.activityStartedAt ?? "");
+    // A board the agent's live drawing just opened draws that first batch in too.
+    const intro =
+      runId !== null && agentOpenedBoardRun(threadRef) === runId && Number.isFinite(runStartedAt)
+        ? { effect: drawEffect, runId, runStartedAt }
+        : undefined;
+    const scene = controller.initialScene(view, intro);
     const libraryItems = readLibrary();
     return {
       elements: scene.elements,
@@ -137,11 +154,14 @@ function BoardEditor(props: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Pushes committed board state into the imperative editor.
   useEffect(() => {
-    controller.setView(view);
-  }, [controller, view]);
+    controller.setView(view, { effect: drawEffect, agentActive });
+  }, [controller, view, drawEffect, agentActive]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Releases the imperative editor when it unmounts.
-  useEffect(() => () => controller.detach(), [controller]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Hands the drawing overlay to the imperative editor and releases both on unmount.
+  useEffect(() => {
+    controller.setOverlayHost(overlayHost.current);
+    return () => controller.detach();
+  }, [controller]);
 
   const status = !online
     ? null
@@ -189,6 +209,12 @@ function BoardEditor(props: {
             </span>
           )
         }
+      />
+      {/* Above the editor's canvases (z-index 1 and 2) and below its toolbars (4). */}
+      <div
+        ref={overlayHost}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-[3] overflow-hidden"
       />
       {!online && canEdit ? (
         <div

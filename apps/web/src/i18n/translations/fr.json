@@ -13202,5 +13202,13 @@
   "e8c274230ef8799d": "La dernière exécution n’a envoyé aucun rapport",
   "c922f12e79b2272c": "Ouvrir sur le tableau",
   "939bec68129c3765": "Impossible d’ouvrir sur le tableau",
-  "241bb596750135a5": "Ouvrir sur le tableau (remplace le dessin actuel)"
+  "241bb596750135a5": "Ouvrir sur le tableau (remplace le dessin actuel)",
+  "d030ca904b9b64d7": "Un par un",
+  "2195f633c084f565": "Tracé",
+  "66e64212e58cc91b": "Comment le dessin d'un agent apparaît sur un tableau ouvert : tout d'un coup, une forme après l'autre ou tracé comme au stylo.",
+  "c516220268664425": "Réinitialiser le dessin de l'agent à la valeur par défaut",
+  "82461f4c07c4e43c": "Dessin de l'agent",
+  "ade51b8765b78646": "Tracé (par défaut)",
+  "4ff6a0ac3547f6a1": "tableau excalidraw diagramme animation dessiner un par un tracer stylo",
+  "7351620782d2e759": "Désactivé"
 }

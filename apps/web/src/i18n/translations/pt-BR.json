@@ -13202,5 +13202,13 @@
   "e8c274230ef8799d": "A última execução não enviou um relatório",
   "c922f12e79b2272c": "Abrir no quadro",
   "939bec68129c3765": "Não foi possível abrir no quadro",
-  "241bb596750135a5": "Abrir no quadro (substitui o desenho atual)"
+  "241bb596750135a5": "Abrir no quadro (substitui o desenho atual)",
+  "d030ca904b9b64d7": "Um por um",
+  "2195f633c084f565": "Traçado",
+  "66e64212e58cc91b": "Como o desenho de um agente aparece em um quadro aberto: tudo de uma vez, uma forma por vez ou traçado como uma caneta.",
+  "c516220268664425": "Redefinir o desenho do agente para o padrão",
+  "82461f4c07c4e43c": "Desenho do agente",
+  "ade51b8765b78646": "Traçado (padrão)",
+  "4ff6a0ac3547f6a1": "quadro excalidraw lousa diagrama animação desenhar um por um traçar caneta",
+  "7351620782d2e759": "Desativado"
 }

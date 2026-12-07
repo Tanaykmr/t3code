@@ -18,6 +18,16 @@ vi.mock("@t3tools/client-runtime/state/runtime", () => ({
   squashAtomCommandFailure: (failure: { error: unknown }) => failure.error,
 }));
 
+const { overlay } = vi.hoisted(() => ({
+  overlay: { create: vi.fn(), remove: vi.fn(), dispose: vi.fn() },
+}));
+vi.mock("./agentDrawOverlay", () => ({
+  createAgentDrawOverlay: (input: unknown) => {
+    overlay.create(input);
+    return { remove: overlay.remove, dispose: overlay.dispose };
+  },
+}));
+
 const { boardController } = await import("./boardController");
 import type { ReadyBoardView } from "./boardController";
 
@@ -206,5 +216,238 @@ describe("boardController", () => {
         vi.useRealTimers();
       }
     },
+  );
+});
+
+describe("boardController agent drawing", () => {
+  const shape = (id: string, type = "rectangle") => ({
+    id,
+    type,
+    index: `a${id}`,
+    version: 1,
+    versionNonce: 1,
+    isDeleted: false,
+  });
+
+  /** An editor over a board showing `existing`; returns the ids it currently shows. */
+  const open = (key: string, existing: ReadonlyArray<ReturnType<typeof shape>>) => {
+    const board = boardController(key, target(key));
+    let elements: ReadonlyArray<ExcalidrawElement> = board.initialScene({
+      ...ready(key),
+      elements: existing,
+    }).elements;
+    const api = {
+      ...retryingEditor(),
+      getSceneElementsIncludingDeleted: () => elements,
+      getAppState: () => ({ scrollX: 0, scrollY: 0, zoom: { value: 1 }, theme: "light" }),
+      onScrollChange: () => () => {},
+    };
+    api.updateScene.mockImplementation((scene: { elements?: ReadonlyArray<ExcalidrawElement> }) => {
+      elements = scene.elements ?? elements;
+    });
+    board.attach(api as unknown as ExcalidrawImperativeAPI);
+    return { board, shown: () => elements.map((element) => element.id) };
+  };
+
+  const delta = (
+    key: string,
+    elements: ReadonlyArray<ReturnType<typeof shape>>,
+    changed: ReadonlyArray<string>,
+    mutationId = "agent",
+  ): ReadyBoardView => ({
+    ...ready(key),
+    board: { ...ready(key).board, revision: 1 },
+    elements,
+    changed: new Set(changed),
+    mutationId,
+  });
+
+  let visibility: "visible" | "hidden" = "visible";
+  const listeners = new Set<() => void>();
+  const withDom = async (run: () => Promise<void> | void) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback, 0));
+    vi.stubGlobal("document", {
+      get visibilityState() {
+        return visibility;
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    });
+    overlay.create.mockReset();
+    overlay.remove.mockReset();
+    overlay.dispose.mockReset();
+    try {
+      await run();
+    } finally {
+      visibility = "visible";
+      listeners.clear();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  };
+
+  it("keeps an agent's new shapes off the canvas until each stagger step lands", () =>
+    withDom(async () => {
+      const { board, shown } = open("stagger", [shape("0")]);
+      board.setView(delta("stagger", [shape("0"), shape("1"), shape("2")], ["1", "2"]), {
+        effect: "stagger",
+        agentActive: true,
+      });
+      expect(shown()).toEqual(["0"]);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(shown()).toEqual(["0", "1"]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(shown()).toEqual(["0", "1", "2"]);
+      expect(listeners.size).toBe(0);
+      board.detach();
+    }));
+
+  it.each([
+    ["no agent is running", { effect: "draw-on", agentActive: false }, "agent"],
+    ["the effect is off", { effect: "off", agentActive: true }, "agent"],
+  ] as const)("shows a delta at once when %s", (_, draw, mutationId) =>
+    withDom(() => {
+      const { board, shown } = open(`instant-${draw.effect}`, []);
+      board.setView(delta(`instant-${draw.effect}`, [shape("1")], ["1"], mutationId), draw);
+      expect(shown()).toEqual(["1"]);
+      board.detach();
+    }),
+  );
+
+  it("shows its own saved batch at once", () =>
+    withDom(async () => {
+      const { board } = open("own", []);
+      command.mockReset().mockResolvedValue({
+        _tag: "Success",
+        value: {
+          revision: 1,
+          orderRevision: 0,
+          elements: [{ id: "1", version: 1, versionNonce: 1, index: "a1" }],
+        },
+      });
+      board.onChange(
+        [shape("1") as unknown as ExcalidrawElement],
+        {
+          cursorButton: "up",
+          newElement: null,
+          multiElement: null,
+          editingTextElement: null,
+          viewBackgroundColor: "#ffffff",
+        } as AppState,
+        {},
+        { composing: false, canEdit: true },
+      );
+      await vi.runOnlyPendingTimersAsync();
+      const sent = (command.mock.calls[0]![2] as { input: { mutationId: string } }).input;
+      board.setView(delta("own", [shape("1")], ["1"], sent.mutationId), {
+        effect: "draw-on",
+        agentActive: true,
+      });
+      expect(overlay.create).not.toHaveBeenCalled();
+      board.detach();
+    }));
+
+  it("draws in the batch whose live reveal opened the board, once per run", () =>
+    withDom(async () => {
+      const board = boardController("intro", target("intro"));
+      const view = {
+        ...ready("intro"),
+        elements: [
+          { ...shape("0"), updated: 100 },
+          { ...shape("1"), updated: 2_000 },
+        ],
+      };
+      const intro = { effect: "stagger", runId: "run", runStartedAt: 1_000 } as const;
+      // React development mode runs the initializer and the mount effect twice.
+      board.initialScene(view, intro);
+      let elements: ReadonlyArray<ExcalidrawElement> = board.initialScene(view, intro).elements;
+      expect(elements.map((element) => element.id)).toEqual(["0"]);
+      const api = {
+        ...retryingEditor(),
+        getSceneElementsIncludingDeleted: () => elements,
+      };
+      api.updateScene.mockImplementation(
+        (scene: { elements?: ReadonlyArray<ExcalidrawElement> }) => {
+          elements = scene.elements ?? elements;
+        },
+      );
+      // The overlay mounts before the editor attaches here; either order starts the drawing.
+      board.setOverlayHost({} as HTMLElement);
+      board.detach();
+      board.setOverlayHost({} as HTMLElement);
+      board.attach(api as unknown as ExcalidrawImperativeAPI);
+      board.setView(view, { effect: "stagger", agentActive: true });
+      expect(overlay.create).not.toHaveBeenCalled();
+      expect(elements.map((element) => element.id)).toEqual(["0"]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(elements.map((element) => element.id)).toEqual(["0", "1"]);
+      board.detach();
+      // Reopening the board later in the same run shows everything at once.
+      expect(board.initialScene(view, intro).elements.map((element) => element.id)).toEqual([
+        "0",
+        "1",
+      ]);
+    }));
+
+  it("skips the effect while the page is hidden", () =>
+    withDom(() => {
+      visibility = "hidden";
+      const { board, shown } = open("hidden", []);
+      board.setView(delta("hidden", [shape("1")], ["1"]), { effect: "draw-on", agentActive: true });
+      expect(shown()).toEqual(["1"]);
+      board.detach();
+    }));
+
+  it("traces on an overlay, then lands each element and drops its drawing", () =>
+    withDom(async () => {
+      const { board, shown } = open("trace", []);
+      board.setOverlayHost({} as HTMLElement);
+      board.setView(delta("trace", [shape("1"), shape("2", "text")], ["1", "2"]), {
+        effect: "draw-on",
+        agentActive: true,
+      });
+      expect(overlay.create).toHaveBeenCalledOnce();
+      expect(shown()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(shown()).toEqual(["1", "2"]);
+      expect(overlay.remove.mock.calls.flat(2)).toEqual(["1", "2"]);
+      expect(overlay.dispose).toHaveBeenCalledOnce();
+      board.detach();
+    }));
+
+  it.each([
+    ["a newer batch arrives", "batch"],
+    ["the page is hidden", "hidden"],
+    ["the panel closes", "detach"],
+  ] as const)("lands the rest of a drawing at once when %s", (_, interruption) =>
+    withDom(() => {
+      const key = `interrupt-${interruption}`;
+      const { board, shown } = open(key, []);
+      board.setOverlayHost({} as HTMLElement);
+      const first = [shape("1"), shape("2")];
+      board.setView(delta(key, first, ["1", "2"]), { effect: "draw-on", agentActive: true });
+      expect(shown()).toEqual([]);
+      if (interruption === "batch") {
+        board.setView(
+          {
+            ...delta(key, [...first, shape("3")], ["3"]),
+            board: { ...ready(key).board, revision: 2 },
+          },
+          { effect: "draw-on", agentActive: true },
+        );
+        expect(shown()).toEqual(["1", "2"]);
+      } else if (interruption === "hidden") {
+        visibility = "hidden";
+        for (const listener of listeners) listener();
+        expect(shown()).toEqual(["1", "2"]);
+      } else {
+        board.detach();
+        expect(listeners.size).toBe(0);
+      }
+      expect(overlay.dispose).toHaveBeenCalledOnce();
+      board.detach();
+    }),
   );
 });
