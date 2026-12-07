@@ -2,6 +2,7 @@
  * Translatable copies of the English labels in `@t3tools/contracts` helpers. Same ids, same
  * English; apps call these instead of the contracts helpers so the text follows the UI language.
  */
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import {
   type BrowserImportFailureReason,
   isRuntimeModeAbove,
@@ -71,7 +72,12 @@ export function managedUpdatesMessage(
   organization: string,
   resolve: MFunctionType = mFallback,
 ): string {
-  return resolve(msg("{organization} manages T3 Code updates.", { organization }));
+  return resolve(
+    msg("{organization} manages {productName} updates.", {
+      productName: PRODUCT_NAME,
+      organization,
+    }),
+  );
 }
 
 /** @public */
@@ -80,7 +86,8 @@ export function managedNightlyDeniedMessage(
   resolve: MFunctionType = mFallback,
 ): string {
   return resolve(
-    msg("{organization} manages T3 Code updates. Only stable releases can be installed.", {
+    msg("{organization} manages {productName} updates. Only stable releases can be installed.", {
+      productName: PRODUCT_NAME,
       organization,
     }),
   );
@@ -229,7 +236,8 @@ const BROWSER_IMPORT_FAILURE_MESSAGES: Record<BrowserImportFailureReason, string
     "No encryption key in your Keychain. Sign in to that browser once, then retry.",
   ),
   needsFullDiskAccess: msg(
-    "Give T3 Code Full Disk Access in System Settings → Privacy & Security, then retry.",
+    "Give {productName} Full Disk Access in System Settings → Privacy & Security, then retry.",
+    { productName: PRODUCT_NAME },
   ),
   browserRunning: msg("Quit the browser first so its cookie database can be read."),
   unsupportedPlatform: msg("Importing from this browser isn't possible on this platform."),

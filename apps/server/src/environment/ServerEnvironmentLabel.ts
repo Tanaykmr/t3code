@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -222,5 +223,5 @@ export const resolveServerEnvironmentLabel = Effect.fn("resolveServerEnvironment
     return hostname;
   }
 
-  return normalizeLabel(input.cwdBaseName) ?? "T3 environment";
+  return normalizeLabel(input.cwdBaseName) ?? `${PRODUCT_NAME} environment`;
 });

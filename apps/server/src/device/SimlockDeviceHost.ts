@@ -4,6 +4,7 @@
  * with the same session; closing it returns the device to the pool, wiped.
  * A lease left by a server that crashed ends one TTL after its last renewal.
  */
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import {
   DeviceBootError,
   type DeviceHostSummary,
@@ -159,7 +160,7 @@ export const resolveSimlockToken = Effect.fn("SimlockDeviceHost.resolveToken")(f
 export const describeGatewayFailure = (cause: unknown, gatewayUrl: string, tokenOwner: string) => {
   if (Cause.isTimeoutError(cause)) return `Could not reach the Simlock gateway at ${gatewayUrl}.`;
   if (!HttpClientError.isHttpClientError(cause))
-    return `The Simlock gateway at ${gatewayUrl} sent an answer T3 could not read.`;
+    return `The Simlock gateway at ${gatewayUrl} sent an answer ${PRODUCT_NAME} could not read.`;
   if (cause.reason._tag === "StatusCodeError") {
     const status = cause.reason.response.status;
     return status === 401 || status === 403
@@ -168,7 +169,7 @@ export const describeGatewayFailure = (cause: unknown, gatewayUrl: string, token
   }
   return cause.reason._tag === "TransportError"
     ? `Could not reach the Simlock gateway at ${gatewayUrl}.`
-    : `The Simlock gateway at ${gatewayUrl} sent an answer T3 could not read.`;
+    : `The Simlock gateway at ${gatewayUrl} sent an answer ${PRODUCT_NAME} could not read.`;
 };
 
 const decodeIdentity = Schema.decodeUnknownEffect(

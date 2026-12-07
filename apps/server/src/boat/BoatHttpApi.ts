@@ -1,5 +1,6 @@
 // Boat REST v1 (https://docs.boat.dev/api/v1). Decodes only the fields the lifecycle reads and
 // maps failures to safe categories; response bodies never reach logs or errors.
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -347,7 +348,7 @@ const make = Effect.gen(function* () {
             port,
             public: true,
             localhost: true,
-            title: "T3 Code",
+            title: PRODUCT_NAME,
           }),
         ),
       ).pipe(Effect.flatMap(decode(HostEnvelope)));

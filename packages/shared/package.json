@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./productBrand": {
+      "types": "./src/productBrand.ts",
+      "import": "./src/productBrand.ts"
+    },
     "./png": {
       "types": "./src/png.ts",
       "import": "./src/png.ts"
