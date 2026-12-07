@@ -39,6 +39,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -49,8 +50,9 @@ import type * as SqlError from "effect/sql/SqlError";
 import { generateKeyBetween } from "fractional-indexing";
 
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import { assignImportIndices, parseBoardImport } from "./BoardImport.ts";
-import { readBoardAttachment } from "./BoardImportSource.ts";
+import { readBoardAttachment, readWorkspaceBoard } from "./BoardImportSource.ts";
 
 type BoardReadFailure = BoardNotFoundError | BoardStorageError;
 type BoardApplyFailure =
@@ -78,6 +80,12 @@ export class BoardService extends Context.Service<
     readonly importAttachment: (
       input: Parameters<typeof readBoardAttachment>[0] & { readonly reveal?: true | RunId },
     ) => Effect.Effect<BoardHeader, BoardReadFailure | BoardImportError>;
+    /** `path` resolves against the thread's worktree, else its project's workspace root. */
+    readonly importWorkspaceFile: (input: {
+      readonly threadId: ThreadId;
+      readonly path: string;
+      readonly reveal?: true | RunId;
+    }) => Effect.Effect<BoardHeader, BoardReadFailure | BoardImportError>;
     readonly subscribeReveals: (
       threadId: ThreadId,
     ) => Stream.Stream<BoardRevealEvent, BoardReadFailure>;
@@ -349,6 +357,7 @@ interface BoardChannel {
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const projects = yield* ProjectStore.ProjectStoreV2;
   const random = yield* SecureRandom.SecureRandom;
   const channels = new Map<string, BoardChannel>();
 
@@ -605,6 +614,30 @@ const make = Effect.gen(function* () {
     const bytes = yield* readBoardAttachment(input).pipe(
       Effect.provideService(ProjectionStore.ProjectionStoreV2, projections),
     );
+    return yield* importScene({ ...input, bytes });
+  });
+
+  const importWorkspaceFile: BoardService["Service"]["importWorkspaceFile"] = Effect.fn(
+    "BoardService.importWorkspaceFile",
+  )(function* (input) {
+    const unreadable = () =>
+      new BoardImportError({ message: "This thread's workspace could not be read." });
+    const thread = yield* projections
+      .getThreadShell(input.threadId)
+      .pipe(Effect.mapError(unreadable));
+    if (thread === null)
+      return yield* new BoardImportError({ message: "This thread has no workspace." });
+    const workspace =
+      thread.worktreePath ??
+      (yield* projects
+        .get(thread.projectId)
+        .pipe(Effect.map(Option.getOrUndefined), Effect.mapError(unreadable)))?.workspaceRoot;
+    if (!workspace) {
+      return yield* new BoardImportError({
+        message: "This thread has no workspace. Attach the file instead.",
+      });
+    }
+    const bytes = yield* readWorkspaceBoard(workspace, input.path);
     return yield* importScene({ ...input, bytes });
   });
 
@@ -1160,6 +1193,7 @@ const make = Effect.gen(function* () {
     create,
     importScene,
     importAttachment,
+    importWorkspaceFile,
     subscribeReveals,
     apply,
     getFiles,

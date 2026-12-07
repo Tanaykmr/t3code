@@ -81,11 +81,15 @@ export function hasUnsavedWork(session: BoardSession): boolean {
   return session.drafts.size > 0 || session.draftBackground !== null || session.pending !== null;
 }
 
-/** Records completed local edits. Returns whether anything new needs saving. */
+/**
+ * Records completed local edits. Returns whether anything new needs saving. Records in
+ * `withheld` are kept out of the editor on purpose, so their absence is not a deletion.
+ */
 export function observeEditor(
   session: BoardSession,
   elements: ReadonlyArray<BoardElement>,
   viewBackgroundColor: string,
+  withheld: ReadonlySet<string> = new Set(),
 ): boolean {
   let changed = false;
   const present = new Set<string>();
@@ -136,7 +140,7 @@ export function observeEditor(
   }
   for (const id of new Set([...session.shown.keys(), ...session.receipts.keys()])) {
     const known = basis(session, id);
-    if (known === undefined || known.isDeleted || present.has(id)) continue;
+    if (known === undefined || known.isDeleted || present.has(id) || withheld.has(id)) continue;
     if (session.drafts.get(id)?.isDeleted) continue;
     session.drafts.set(id, { id, type: TOMBSTONE, ...base(session, id, known), isDeleted: true });
     session.draftOrderRevision.set(id, session.shownOrderRevision);

@@ -6,15 +6,20 @@ import {
   type BoardStreamEvent,
   ThreadId,
 } from "@t3tools/contracts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as BoardService from "./BoardService.ts";
 
@@ -23,17 +28,22 @@ const otherThreadId = ThreadId.make("thread-other");
 const missingThreadId = ThreadId.make("thread-missing");
 const importedThreadId = ThreadId.make("thread-import");
 
-const layerThreads = Layer.succeed(ProjectionStore.ProjectionStoreV2, {
-  getThreadTitles: (ids: ReadonlyArray<ThreadId>) =>
-    Effect.succeed(
-      Object.fromEntries(ids.filter((id) => id !== missingThreadId).map((id) => [id, "Thread"])),
-    ),
-} as unknown as ProjectionStore.ProjectionStoreV2["Service"]);
+const getThreadTitles = (ids: ReadonlyArray<ThreadId>) =>
+  Effect.succeed(
+    Object.fromEntries(ids.filter((id) => id !== missingThreadId).map((id) => [id, "Thread"])),
+  );
+
+const layerStores = Layer.mergeAll(
+  Layer.succeed(ProjectionStore.ProjectionStoreV2, {
+    getThreadTitles,
+  } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
+  Layer.succeed(ProjectStore.ProjectStoreV2, {} as ProjectStore.ProjectStoreV2["Service"]),
+);
 
 const layer = it.layer(
   BoardService.layer.pipe(
     Layer.provideMerge(SqlitePersistence.layerMemory),
-    Layer.provideMerge(layerThreads),
+    Layer.provideMerge(layerStores),
     Layer.provideMerge(SecureRandom.layerWebCrypto),
   ),
 );
@@ -453,7 +463,7 @@ describe("BoardService subscriptions", () => {
       Effect.provide(
         BoardService.layer.pipe(
           Layer.provide(SqlitePersistence.layerMemory),
-          Layer.provide(layerThreads),
+          Layer.provide(layerStores),
           Layer.provide(SecureRandom.layerWebCrypto),
         ),
       ),
@@ -494,7 +504,7 @@ describe("BoardService subscriptions", () => {
       Effect.provide(
         BoardService.layer.pipe(
           Layer.provide(SqlitePersistence.layerMemory),
-          Layer.provide(layerThreads),
+          Layer.provide(layerStores),
           Layer.provide(SecureRandom.layerWebCrypto),
         ),
       ),
@@ -544,7 +554,7 @@ describe("BoardService subscriptions", () => {
         Effect.provide(
           BoardService.layer.pipe(
             Layer.provide(SqlitePersistence.layerMemory),
-            Layer.provide(layerThreads),
+            Layer.provide(layerStores),
             Layer.provide(SecureRandom.layerWebCrypto),
           ),
         ),
@@ -575,7 +585,7 @@ describe("BoardService subscriptions", () => {
       Effect.provide(
         BoardService.layer.pipe(
           Layer.provide(SqlitePersistence.layerMemory),
-          Layer.provide(layerThreads),
+          Layer.provide(layerStores),
           Layer.provide(SecureRandom.layerWebCrypto),
         ),
       ),
@@ -629,7 +639,7 @@ describe("BoardService subscriptions", () => {
       Effect.provide(
         BoardService.layer.pipe(
           Layer.provide(SqlitePersistence.layerMemory),
-          Layer.provide(layerThreads),
+          Layer.provide(layerStores),
           Layer.provide(SecureRandom.layerWebCrypto),
         ),
       ),
@@ -680,7 +690,7 @@ describe("BoardService subscriptions", () => {
       Effect.provide(
         BoardService.layer.pipe(
           Layer.provide(SqlitePersistence.layerMemory),
-          Layer.provide(layerThreads),
+          Layer.provide(layerStores),
           Layer.provide(SecureRandom.layerWebCrypto),
         ),
       ),
@@ -736,7 +746,7 @@ describe("BoardService subscriptions", () => {
       Effect.provide(
         BoardService.layer.pipe(
           Layer.provide(SqlitePersistence.layerMemory),
-          Layer.provide(layerThreads),
+          Layer.provide(layerStores),
           Layer.provide(SecureRandom.layerWebCrypto),
         ),
       ),
@@ -788,10 +798,83 @@ describe("BoardService subscriptions", () => {
       Effect.provide(
         BoardService.layer.pipe(
           Layer.provide(SqlitePersistence.layerMemory),
-          Layer.provide(layerThreads),
+          Layer.provide(layerStores),
           Layer.provide(SecureRandom.layerWebCrypto),
         ),
       ),
     ),
+  );
+});
+
+describe("BoardService workspace import", () => {
+  it.effect("imports a file from the thread's worktree or project root, not outside it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const paths = yield* Path.Path;
+      const projectRoot = yield* fs.makeTempDirectoryScoped();
+      const worktree = yield* fs.makeTempDirectoryScoped();
+      const outside = yield* fs.makeTempDirectoryScoped();
+      const scene = (id: string) =>
+        JSON.stringify({
+          type: "excalidraw",
+          version: 2,
+          elements: [element(id, { width: 10, height: 10, angle: 0 })],
+        });
+      yield* fs.writeFileString(paths.join(projectRoot, "plan.excalidraw"), scene("project"));
+      yield* fs.writeFileString(paths.join(worktree, "plan.excalidraw"), scene("worktree"));
+      yield* fs.writeFileString(paths.join(outside, "plan.excalidraw"), scene("outside"));
+      const projectId = "project-board";
+      const shells = new Map([
+        [threadId, { id: threadId, projectId, worktreePath: null }],
+        [otherThreadId, { id: otherThreadId, projectId, worktreePath: worktree }],
+      ]);
+      const stores = Layer.mergeAll(
+        Layer.succeed(ProjectionStore.ProjectionStoreV2, {
+          getThreadTitles,
+          getThreadShell: (id: ThreadId) => Effect.succeed(shells.get(id) ?? null),
+        } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
+        Layer.succeed(ProjectStore.ProjectStoreV2, {
+          get: (id: string) =>
+            Effect.succeed(
+              id === projectId ? Option.some({ workspaceRoot: projectRoot }) : Option.none(),
+            ),
+        } as unknown as ProjectStore.ProjectStoreV2["Service"]),
+      );
+      yield* Effect.gen(function* () {
+        const boards = yield* BoardService.BoardService;
+        const ids = (id: ThreadId) =>
+          boards.get(id).pipe(Effect.map((board) => board?.elements.map((entry) => entry.id)));
+
+        const imported = yield* boards.importWorkspaceFile({ threadId, path: "plan.excalidraw" });
+        expect(yield* boards.get(threadId)).toMatchObject({ board: imported });
+        expect(yield* ids(threadId)).toEqual(["project"]);
+
+        yield* boards.importWorkspaceFile({ threadId: otherThreadId, path: "plan.excalidraw" });
+        expect(yield* ids(otherThreadId)).toEqual(["worktree"]);
+
+        expect(
+          yield* boards
+            .importWorkspaceFile({ threadId, path: paths.join(outside, "plan.excalidraw") })
+            .pipe(Effect.flip),
+        ).toMatchObject({
+          _tag: "BoardImportError",
+          message: "Choose a .excalidraw file in this thread's workspace.",
+        });
+        expect(
+          yield* boards
+            .importWorkspaceFile({ threadId: missingThreadId, path: "plan.excalidraw" })
+            .pipe(Effect.flip),
+        ).toMatchObject({ _tag: "BoardImportError" });
+        expect(yield* ids(threadId)).toEqual(["project"]);
+      }).pipe(
+        Effect.provide(
+          BoardService.layer.pipe(
+            Layer.provide(SqlitePersistence.layerMemory),
+            Layer.provide(stores),
+            Layer.provide(SecureRandom.layerWebCrypto),
+          ),
+        ),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

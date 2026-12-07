@@ -391,6 +391,42 @@ describe("boardController agent drawing", () => {
       ]);
     }));
 
+  it("keeps a drawing it already showed when the board reopens in the same run", () =>
+    withDom(async () => {
+      const key = "reopen-shown";
+      const { board, shown } = open(key, []);
+      const drawn = { ...shape("1"), updated: 2_000 };
+      const view = delta(key, [drawn], ["1"]);
+      board.setView(view, { effect: "stagger", agentActive: true });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(shown()).toEqual(["1"]);
+      board.detach();
+      command.mockReset().mockReturnValue(new Promise(() => {}));
+      const intro = { effect: "stagger", runId: "run", runStartedAt: 1_000 } as const;
+      const elements = board.initialScene(view, intro).elements;
+      board.attach({
+        ...retryingEditor(),
+        getSceneElementsIncludingDeleted: () => elements,
+      } as unknown as ExcalidrawImperativeAPI);
+      board.setOverlayHost({} as HTMLElement);
+      board.onChange(
+        elements,
+        {
+          cursorButton: "up",
+          newElement: null,
+          multiElement: null,
+          editingTextElement: null,
+          viewBackgroundColor: "#ffffff",
+        } as AppState,
+        {},
+        { composing: false, canEdit: true },
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(command).not.toHaveBeenCalled();
+      expect(elements.map((element) => element.id)).toEqual(["1"]);
+      board.detach();
+    }));
+
   it("skips the effect while the page is hidden", () =>
     withDom(() => {
       visibility = "hidden";
@@ -416,6 +452,34 @@ describe("boardController agent drawing", () => {
       expect(overlay.dispose).toHaveBeenCalledOnce();
       board.detach();
     }));
+
+  it.each([
+    ["the agent deletes an element it is drawing", "delete"],
+    ["a snapshot replaces the scene", "snapshot"],
+  ] as const)("stops the drawing and shows the latest scene when %s", (_, update) =>
+    withDom(() => {
+      const key = `supersede-${update}`;
+      const { board, shown } = open(key, []);
+      board.setOverlayHost({} as HTMLElement);
+      board.setView(delta(key, [shape("1"), shape("2")], ["1", "2"]), {
+        effect: "draw-on",
+        agentActive: true,
+      });
+      expect(shown()).toEqual([]);
+      const next =
+        update === "delete"
+          ? delta(key, [{ ...shape("1"), version: 2, isDeleted: true }, shape("2")], ["1"])
+          : { ...delta(key, [shape("2")], []), changed: "all" as const, mutationId: null };
+      board.setView(
+        { ...next, board: { ...ready(key).board, revision: 2 } },
+        { effect: "draw-on", agentActive: true },
+      );
+      expect(overlay.dispose).toHaveBeenCalledOnce();
+      expect(listeners.size).toBe(0);
+      expect(shown()).toEqual(update === "delete" ? ["1", "2"] : ["2"]);
+      board.detach();
+    }),
+  );
 
   it.each([
     ["a newer batch arrives", "batch"],

@@ -54,15 +54,39 @@ const changesDrawing = (expect: BoardExpect, edits: ReadonlyArray<Edit>) =>
         (edit.type === "arrow" && typeof edit.start === "string" && typeof edit.end === "string")),
   );
 
+/** Like production, each temporary name gets a new element id that only this batch resolves. */
 export const boardApplyFixture = (input: unknown, revision: number) => ({
   revision,
   ids: Object.fromEntries(
-    readEdits(input).flatMap((edit) =>
-      edit.op === "create" && typeof edit.id === "string" ? [[edit.id, edit.id]] : [],
+    readEdits(input).flatMap((edit, position) =>
+      edit.op === "create" && typeof edit.id === "string"
+        ? [[edit.id, `element-${revision}-${position}`]]
+        : [],
     ),
   ),
   elements: [],
 });
+
+const returnedIds = (output: string | undefined): Readonly<Record<string, unknown>> => {
+  try {
+    const value: unknown = JSON.parse(output ?? "");
+    return isEdit(value) && isEdit(value.ids) ? value.ids : {};
+  } catch {
+    return {};
+  }
+};
+
+/** Rewrites a batch's temporary names to the ids its call returned; other refs stay as given. */
+const resolveBatch = (edits: ReadonlyArray<Edit>, output: string | undefined) => {
+  const ids = returnedIds(output);
+  const resolve = (ref: unknown) =>
+    typeof ref === "string" && typeof ids[ref] === "string" ? ids[ref] : ref;
+  return edits.map((edit) =>
+    edit.op === "create"
+      ? { ...edit, id: resolve(edit.id), start: resolve(edit.start), end: resolve(edit.end) }
+      : edit,
+  );
+};
 
 export const gradeBoard = (
   expect: BoardExpect | undefined,
@@ -70,18 +94,21 @@ export const gradeBoard = (
     readonly tool: string;
     readonly input: unknown;
     readonly failed?: boolean;
+    readonly output?: string;
   }>,
 ) => {
   if (expect === undefined) return [];
-  const batches = calls
-    .filter((call) => call.tool === "board_apply" && call.failed === false)
-    .map((call) => readEdits(call.input));
+  const applied = calls.filter((call) => call.tool === "board_apply" && call.failed === false);
+  const batches = applied.map((call) => readEdits(call.input));
   return [
     {
       check: `board ${expect.shapes.join(", ")}${expect.live ? " in multiple batches" : ""}`,
       pass: expect.live
         ? batches.filter((edits) => changesDrawing(expect, edits)).length >= 2 &&
-          drawsBoard(expect, batches.flat())
+          drawsBoard(
+            expect,
+            applied.flatMap((call) => resolveBatch(readEdits(call.input), call.output)),
+          )
         : batches.some((edits) => drawsBoard(expect, edits)),
     },
   ];
