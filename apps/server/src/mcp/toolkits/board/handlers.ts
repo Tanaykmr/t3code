@@ -6,13 +6,10 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as BoardService from "../../../board/BoardService.ts";
-import { readWorkspaceBoard } from "../../../board/BoardImportSource.ts";
 import * as ServerConfig from "../../../config.ts";
-import * as ProjectService from "../../../project/ProjectService.ts";
 import {
   type BoardSummaryElement,
   clipBoardSummary,
@@ -107,7 +104,6 @@ const page = (candidates: ReadonlyArray<BoardSummaryElement>) => {
 const make = Effect.gen(function* () {
   const boards = yield* BoardService.BoardService;
   const config = yield* ServerConfig.ServerConfig;
-  const projects = yield* ProjectService.ProjectService;
   const random = yield* SecureRandom.SecureRandom;
 
   /** Ids and seeds for up to `count` new elements, drawn in one read. */
@@ -202,17 +198,8 @@ const make = Effect.gen(function* () {
               reveal,
             });
           }
-          if (!caller || path === undefined) return yield* invalid("This thread has no workspace.");
-          const workspace =
-            caller.worktreePath ??
-            (yield* projects.getById(caller.projectId).pipe(
-              Effect.map(Option.getOrUndefined),
-              Effect.mapError(() => invalid("This thread's workspace could not be read.")),
-            ))?.workspaceRoot;
-          if (!workspace)
-            return yield* invalid("This thread has no workspace. Attach the file instead.");
-          const bytes = yield* readWorkspaceBoard(workspace, path);
-          return yield* boards.importScene({ threadId, bytes, reveal });
+          if (path === undefined) return yield* invalid("This thread has no workspace.");
+          return yield* boards.importWorkspaceFile({ threadId, path, reveal });
         }).pipe(
           Effect.mapError((error) =>
             error._tag === "OrchestratorMcpFailure"

@@ -651,7 +651,10 @@ const layerTaskFolders = TaskFolders.layer.pipe(
 );
 
 // One instance: board locks and live streams are shared with thread-deletion cleanup.
-const layerBoard = BoardService.layer.pipe(Layer.provide(ProjectionStoreV2.layer));
+const layerBoard = BoardService.layer.pipe(
+  Layer.provide(ProjectionStoreV2.layer),
+  Layer.provide(ProjectStore.layer),
+);
 
 const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
   Layer.provide(layerBoard),

@@ -13,9 +13,9 @@ import { McpSchema, McpServer, type Tool } from "effect/ai";
 import * as BoardService from "../../../board/BoardService.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
+import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../../../persistence/Sqlite.ts";
-import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -64,20 +64,23 @@ const layerDependencies = Layer.mergeAll(
         }),
       ),
   }),
-  Layer.effect(
-    ProjectService.ProjectService,
-    Effect.map(ServerConfig.ServerConfig, (config) =>
-      ProjectService.ProjectService.of({
-        getById: () => Effect.succeedSome({ workspaceRoot: config.baseDir }),
-      } as unknown as ProjectService.ProjectService["Service"]),
+).pipe(
+  Layer.provideMerge(
+    Layer.effect(
+      ProjectStore.ProjectStoreV2,
+      Effect.map(ServerConfig.ServerConfig, (config) =>
+        ProjectStore.ProjectStoreV2.of({
+          get: () => Effect.succeedSome({ workspaceRoot: config.baseDir }),
+        } as unknown as ProjectStore.ProjectStoreV2["Service"]),
+      ),
     ),
   ),
-).pipe(
   Layer.provideMerge(SqlitePersistence.layerMemory),
   Layer.provideMerge(
     Layer.succeed(ProjectionStore.ProjectionStoreV2, {
       getThreadTitles: (ids: ReadonlyArray<ThreadId>) =>
         Effect.succeed(Object.fromEntries(ids.map((id) => [id, "Thread"]))),
+      getThreadShell: (id: ThreadId) => Effect.succeed(liveThreadShell(id)),
       getThreadRecords: (id: ThreadId) =>
         Effect.succeed({
           messages: id === IMPORT_THREAD ? [{ attachments: [SCENE_ATTACHMENT] }] : [],
