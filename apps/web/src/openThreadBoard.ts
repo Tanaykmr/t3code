@@ -6,12 +6,15 @@ import {
   type RunId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { msg } from "gt-react";
 import { useEffect, useEffectEvent } from "react";
 
 import { type DraftId, useComposerDraftStore } from "./composerDraftStore";
+import { m } from "./i18n/messages";
 import { useRightPanelStore } from "./rightPanelStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { boardEnvironment } from "./state/board";
+import { waitForThreadShell } from "./state/entities";
 import { readEnvironmentScope } from "./state/session";
 
 const agentOpenedBoards = new Map<string, RunId>();
@@ -54,8 +57,16 @@ export function registerDraftThreadStarter(
  * and hands its composer over, as a first send would.
  */
 export async function openDraftThreadBoard(draftId: DraftId): Promise<void> {
-  const session = useComposerDraftStore.getState().getDraftSession(draftId);
-  const threadRef = session?.promotedTo ?? (await draftThreadStarters.get(draftId)?.()) ?? null;
+  const promotedTo = useComposerDraftStore.getState().getDraftSession(draftId)?.promotedTo;
+  if (promotedTo) {
+    // A first send, or an earlier start, is still creating the thread the board needs.
+    if (!(await waitForThreadShell(promotedTo, 30_000))) {
+      throw new Error(m(msg("This thread is still starting. Try again in a moment.")));
+    }
+    openThreadBoard(promotedTo);
+    return;
+  }
+  const threadRef = await draftThreadStarters.get(draftId)?.();
   if (threadRef) openThreadBoard(threadRef);
 }
 
