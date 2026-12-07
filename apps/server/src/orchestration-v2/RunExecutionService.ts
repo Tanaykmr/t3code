@@ -1333,6 +1333,21 @@ export const layer: Layer.Layer<
             ? Effect.succeed(false)
             : input.hasWorkspaceMoved(),
         );
+        const finishRoutineReply = Effect.fnUntraced(function* (completed: boolean) {
+          const reply = routineReply?.finish(completed);
+          if (reply === undefined) return undefined;
+          const events = (yield* Effect.forEach(reply.events, (event) =>
+            providerEventIngestor.normalize({
+              providerSessionId: input.providerSessionId,
+              providerInstanceId: input.run.providerInstanceId,
+              threadId: input.run.threadId,
+              runId: input.run.id,
+              nodeId: input.rootNode.id,
+              event,
+            }),
+          )).flat();
+          return { quiet: reply.quiet, events };
+        });
         const finalizeRootRun = Effect.fn("RunExecutionService.finalizeRootRun")(function* (
           terminal: ProviderTerminalEvent,
           abandonedProviderTurn?: OrchestrationV2ProviderTurn,
@@ -1342,20 +1357,7 @@ export const layer: Layer.Layer<
           }
           const providerThread = yield* Ref.get(latestProviderThread);
           const openSubagents = yield* Ref.get(openRunOwnedSubagents);
-          const reply = routineReply?.finish(terminal.status === "completed");
-          const replyEvents =
-            reply === undefined
-              ? []
-              : (yield* Effect.forEach(reply.events, (event) =>
-                  providerEventIngestor.normalize({
-                    providerSessionId: input.providerSessionId,
-                    providerInstanceId: input.run.providerInstanceId,
-                    threadId: input.run.threadId,
-                    runId: input.run.id,
-                    nodeId: input.rootNode.id,
-                    event,
-                  }),
-                )).flat();
+          const reply = yield* finishRoutineReply(terminal.status === "completed");
           const writeTerminal = Effect.fnUntraced(
             function* (settledTerminal: ProviderTerminalEvent) {
               const restoredHandoffs =
@@ -1393,9 +1395,7 @@ export const layer: Layer.Layer<
                 openRunOwnedSubagentsTerminal: terminal,
                 ...(abandonedProviderTurn === undefined ? {} : { abandonedProviderTurn }),
                 ...(restoredHandoffs === undefined ? {} : { restoredHandoffs }),
-                ...(reply === undefined
-                  ? {}
-                  : { routineReply: { quiet: reply.quiet, events: replyEvents } }),
+                ...(reply === undefined ? {} : { routineReply: reply }),
                 terminal: settledTerminal,
                 failureItemPersisted: settledTerminal.status === "failed",
                 refreshAfterTurn,
@@ -2247,6 +2247,7 @@ export const layer: Layer.Layer<
                         ),
                       )
                     : [];
+                  const reply = yield* finishRoutineReply(false);
                   let nextRetryWarningAt = completedAt;
                   yield* writeFinalRunEvents({
                     run: input.run,
@@ -2263,6 +2264,7 @@ export const layer: Layer.Layer<
                     ...(recoveredHandoffs === undefined
                       ? {}
                       : { restoredHandoffs: recoveredHandoffs }),
+                    ...(reply === undefined ? {} : { routineReply: reply }),
                     lostToolCalls,
                     completedAt,
                     terminal: {

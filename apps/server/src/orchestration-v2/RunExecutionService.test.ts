@@ -3306,6 +3306,56 @@ it.effect.each([
   }),
 );
 
+it.effect("keeps a bot routine's buffered reply when its provider stream fails", () =>
+  Effect.gen(function* () {
+    const now = yield* DateTime.now;
+    const { finalEvents } = yield* captureRootRunTermination({
+      key: "bot-routine-stream-failure",
+      botDm: true,
+      scheduled: true,
+      shouldFinalizeRun: () => Effect.succeed(true),
+      events: (ids) =>
+        Stream.make({
+          type: "message.updated" as const,
+          driver,
+          message: {
+            id: MessageId.make("routine-reply"),
+            threadId: ids.threadId,
+            runId: ids.runId,
+            nodeId: ids.rootNodeId,
+            createdBy: "agent" as const,
+            creationSource: "provider" as const,
+            role: "assistant" as const,
+            text: "CI is red on main.",
+            streaming: false,
+            attachments: [],
+            createdAt: now,
+            updatedAt: now,
+          },
+        }).pipe(
+          Stream.concat(
+            Stream.fail(
+              new ProviderAdapter.ProviderAdapterEventStreamError({
+                driver,
+                providerSessionId: ProviderSessionId.make("session:exited"),
+                cause: "provider process exited",
+              }),
+            ),
+          ),
+        ),
+    });
+    const run = finalEvents.find((event) => event.type === "run.updated")?.payload;
+    assert.equal(run?.status, "failed");
+    assert.isUndefined(run?.quietRoutine);
+    assert.deepEqual(
+      finalEvents.flatMap((event) =>
+        event.type === "message.updated" ? [event.payload.text] : [],
+      ),
+      ["CI is red on main."],
+    );
+  }),
+);
+
 it.effect("records a finished run as failed when its ownership check cannot be read", () =>
   Effect.gen(function* () {
     const { observed } = yield* captureRootRunTermination({
