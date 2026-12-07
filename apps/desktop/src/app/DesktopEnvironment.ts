@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import type {
   DesktopAppBranding,
   DesktopAppStageLabel,
@@ -89,8 +90,6 @@ export class DesktopEnvironment extends Context.Service<
   }
 >()("@t3tools/desktop/app/DesktopEnvironment") {}
 
-const APP_BASE_NAME = "T3 Code";
-
 function resolveDesktopAppStageLabel(input: {
   readonly isDevelopment: boolean;
   readonly appVersion: string;
@@ -109,9 +108,9 @@ export function resolveDesktopAppBranding(input: {
 }): DesktopAppBranding {
   const stageLabel = resolveDesktopAppStageLabel(input);
   return {
-    baseName: input.isTalos ? TALOS.name : APP_BASE_NAME,
+    baseName: PRODUCT_NAME,
     stageLabel,
-    displayName: input.isTalos ? TALOS.name : `${APP_BASE_NAME} (${stageLabel})`,
+    displayName: input.isTalos ? PRODUCT_NAME : `${PRODUCT_NAME} (${stageLabel})`,
     ...(input.isTalos && { telemetryDisabled: true as const }),
   };
 }

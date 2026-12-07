@@ -18,7 +18,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
 import * as Electron from "electron";
-import { TALOS } from "../../../scripts/lib/native-brand.ts";
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 
 import * as NetService from "@t3tools/shared/Net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -105,7 +105,7 @@ const layerDesktopEnvironment = Layer.unwrap(
       platform,
       processArch,
       isTalos:
-        platform === "darwin" && metadata.isPackaged && Electron.app.getName() === TALOS.name,
+        platform === "darwin" && metadata.isPackaged && Electron.app.getName() === PRODUCT_NAME,
       ...metadata,
     });
   }),

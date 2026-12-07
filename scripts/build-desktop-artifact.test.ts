@@ -539,6 +539,11 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
       assert.isNull(preview.publish);
       assert.isNull(previewChannel.publish);
+      assert.equal(release.appId, "com.t3tools.t3code");
+      assert.equal(release.productName, "Talos (Beta)");
+      assert.equal(release.artifactName, "T3-Code-${version}-${arch}.${ext}");
+      assert.nestedPropertyVal(release, "dmg.title", "Talos (Beta) 0.0.33 Installer");
+      assert.deepNestedPropertyVal(release, "mac.protocols.0.schemes", ["t3code", "t3code-dev"]);
       assert.deepStrictEqual(release.publish, [
         {
           provider: "github",
@@ -554,6 +559,33 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         ),
       ),
     ),
+  );
+
+  it.effect("brands Windows installers without renaming existing executables", () =>
+    Effect.gen(function* () {
+      const stable = yield* createBuildConfig(
+        "win",
+        "nsis",
+        "0.1.0",
+        false,
+        false,
+        undefined,
+        undefined,
+      );
+      const nightly = yield* createBuildConfig(
+        "win",
+        "nsis",
+        "0.1.1-nightly.20261019.1",
+        false,
+        false,
+        undefined,
+        undefined,
+      );
+      assert.equal(stable.productName, "Talos (Beta)");
+      assert.equal(nightly.productName, "Talos (Nightly)");
+      assert.nestedPropertyVal(stable, "win.executableName", "T3 Code (Beta)");
+      assert.nestedPropertyVal(nightly, "win.executableName", "T3 Code (Nightly)");
+    }),
   );
 
   it.effect("packages Talos without claiming T3's URL schemes or update feed", () =>

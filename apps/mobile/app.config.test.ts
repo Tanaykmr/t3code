@@ -37,26 +37,36 @@ it.each(["prod", ""])("rejects APP_VARIANT=%j before selecting production IDs", 
 });
 
 it.each([
-  [undefined, "com.t3tools.t3code"],
-  ["development", "com.t3tools.t3code.dev"],
-  ["preview", "com.t3tools.t3code.preview"],
-  ["production", "com.t3tools.t3code"],
-])("keeps the iOS and Android identifiers for APP_VARIANT=%j", async (value, identifier) => {
-  const config = await loadConfig(value);
-  expect(config.ios?.bundleIdentifier).toBe(identifier);
-  expect(config.android?.package).toBe(identifier);
-  expect(config.extra).not.toHaveProperty("telemetryDisabled");
-  expect(config.extra?.observability?.tracesUrl).toBe("https://api.axiom.co/v1/traces");
-  // Copied thread links open this app only while app.t3.codes lists it.
-  const host = new URL(DEFAULT_HOSTED_APP_URL).host;
-  expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
-  expect(appleAppSiteAssociation.applinks.details[0]?.appIDs).toContain(
-    `${config.ios?.appleTeamId}.${identifier}`,
-  );
-  expect(config.android?.intentFilters?.[0]?.data).toEqual([
-    { scheme: "https", host, pathPrefix: "/threads/" },
-  ]);
-  expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+  [undefined, "com.t3tools.t3code", "t3code", "Talos"],
+  ["development", "com.t3tools.t3code.dev", "t3code-dev", "Talos Dev"],
+  ["preview", "com.t3tools.t3code.preview", "t3code-preview", "Talos Preview"],
+  ["production", "com.t3tools.t3code", "t3code", "Talos"],
+])(
+  "brands APP_VARIANT=%j as Talos without changing native identifiers",
+  async (value, identifier, scheme, name) => {
+    const config = await loadConfig(value);
+    expect(config.name).toBe(name);
+    expect(config.scheme).toBe(scheme);
+    expect(config.ios?.bundleIdentifier).toBe(identifier);
+    expect(config.android?.package).toBe(identifier);
+    expect(config.extra).not.toHaveProperty("telemetryDisabled");
+    expect(config.extra?.observability?.tracesUrl).toBe("https://api.axiom.co/v1/traces");
+    // Copied thread links open this app only while app.t3.codes lists it.
+    const host = new URL(DEFAULT_HOSTED_APP_URL).host;
+    expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
+    expect(appleAppSiteAssociation.applinks.details[0]?.appIDs).toContain(
+      `${config.ios?.appleTeamId}.${identifier}`,
+    );
+    expect(config.android?.intentFilters?.[0]?.data).toEqual([
+      { scheme: "https", host, pathPrefix: "/threads/" },
+    ]);
+    expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+  },
+);
+
+it("uses the brand background for the production Android icon", async () => {
+  const config = await loadConfig("production");
+  expect(config.android?.adaptiveIcon?.backgroundColor).toBe("#102C49");
 });
 
 it("keeps Talos on its own scheme without T3 updates or paid-only Personal Team plugins", async () => {

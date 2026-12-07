@@ -19,6 +19,8 @@ import { Argument, Command, Flag } from "effect/cli";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { PRODUCT_NAME } from "../packages/shared/src/productBrand.ts";
+
 export type NativePlatform = "ios" | "android";
 const NativeClientRecord = Schema.Struct({ fingerprint: Schema.String, binary: Schema.String });
 const encodeRecord = Schema.encodeEffect(Schema.fromJsonString(NativeClientRecord));
@@ -432,6 +434,7 @@ export const prebuildAndroid = Effect.fn("nativeClient.prebuildAndroid")(functio
 });
 
 const artifactNames = { ios: "T3CodeDev.app", android: "app-debug.apk" } as const;
+const iosProjectName = `${PRODUCT_NAME}Dev`;
 // R2 requires equal-sized parts and Workers cap request bodies at 100 MB.
 const partSize = 64 * 1024 * 1024;
 const RemoteCredentials = Schema.fromJsonString(
@@ -743,9 +746,9 @@ const build = Effect.fn("nativeClient.build")(function* (
         [
           "xcodebuild",
           "-workspace",
-          path.join(mobile, "ios/T3CodeDev.xcworkspace"),
+          path.join(mobile, "ios", `${iosProjectName}.xcworkspace`),
           "-scheme",
-          "T3CodeDev",
+          iosProjectName,
           "-configuration",
           "Debug",
           "-destination",
@@ -759,7 +762,7 @@ const build = Effect.fn("nativeClient.build")(function* (
         true,
       );
       yield* command("ditto", [
-        path.join(output, "Build/Products/Debug-iphonesimulator", artifactNames.ios),
+        path.join(output, "Build/Products/Debug-iphonesimulator", `${iosProjectName}.app`),
         path.join(staging, artifactNames.ios),
       ]);
     } else {

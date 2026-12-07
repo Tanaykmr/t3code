@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type BoatAction,
@@ -101,14 +102,16 @@ function useBoatLabels() {
     "quota-exceeded": gt("Boat refused: plan limit or billing."),
     "provider-unavailable": gt("Boat did not answer. Try again."),
     "provider-rejected": gt("Boat rejected the request."),
-    "bootstrap-failed": gt("T3 Code could not start on the machine."),
+    "bootstrap-failed": gt("{product} could not start on the machine.", { product: PRODUCT_NAME }),
     "snapshot-expired": gt("The saved disk has expired."),
     "not-found": gt(
       "Boat could not locate this machine. Check the configured key’s access in Boat.",
     ),
     "unresolved-create": gt("Could not tell which machine Boat made. Check the Boat dashboard."),
     "machine-running": gt("Boat reports it running again. Stop it before deleting."),
-    "bootstrap-unavailable": gt("This server cannot set up T3 Code on a Boat machine yet."),
+    "bootstrap-unavailable": gt("This server cannot set up {product} on a Boat machine yet.", {
+      product: PRODUCT_NAME,
+    }),
   };
   const action: Record<BoatAction, string> = {
     forget: gt("Forget record"),
@@ -204,8 +207,8 @@ function BoatMachineRow({
       Dialog.confirm({
         title: labels.action.forget,
         message: gt(
-          "Forget {name} from T3 Code? Confirm it has been deleted in Boat. Forgetting its record does not stop billing.",
-          { name: server.displayName },
+          "Forget {name} from {product}? Confirm it has been deleted in Boat. Forgetting its record does not stop billing.",
+          { name: server.displayName, product: PRODUCT_NAME },
         ),
         confirmText: labels.action.forget,
         destructive: true,

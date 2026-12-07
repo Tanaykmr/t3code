@@ -17,6 +17,7 @@ import {
 
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { FORK_REPOSITORY_URL, PRODUCT_NAME } from "../packages/shared/src/productBrand.ts";
 import { clerkFrontendApiHostnameFromPublishableKey } from "@t3tools/shared/relayAuth";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import rootPackageJson from "../package.json" with { type: "json" };
@@ -2806,8 +2807,8 @@ export function resolvePackageManagerUserAgent(packageManager: string): string {
 
 export function resolveDesktopProductName(version: string): string {
   return resolveDesktopUpdateChannel(version) === "nightly"
-    ? "T3 Code (Nightly)"
-    : (desktopPackageJson.productName ?? "T3 Code");
+    ? `${PRODUCT_NAME} (Nightly)`
+    : `${PRODUCT_NAME} (Beta)`;
 }
 
 export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
@@ -2828,12 +2829,12 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   talos = false,
 ) {
   const isTalos = platform === "mac" && talos;
-  const productName = isTalos ? TALOS.name : resolveDesktopProductName(version);
+  const productName = isTalos ? PRODUCT_NAME : resolveDesktopProductName(version);
   const buildConfig: Record<string, unknown> = {
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
     appId: isTalos ? TALOS.bundleId : DESKTOP_APP_ID,
     productName,
-    artifactName: `${isTalos ? TALOS.name : "T3-Code"}-\${version}-\${arch}.\${ext}`,
+    artifactName: `${isTalos ? PRODUCT_NAME : "T3-Code"}-\${version}-\${arch}.\${ext}`,
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this
     // binary as Node, and that mode still accepts inspector flags.
@@ -2886,7 +2887,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "mac") {
     const path = yield* Path.Path;
     const repoRoot = yield* RepoRoot;
-    const appName = isTalos ? TALOS.name : "T3 Code";
+    const appName = PRODUCT_NAME;
     buildConfig.mac = {
       target: target === "dmg" ? [target, "zip"] : [target],
       icon: "icon.icns",
@@ -2915,7 +2916,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         ],
       },
       protocols: [
-        ...(isTalos ? [] : [{ name: "T3 Code", schemes: ["t3code", "t3code-dev"] }]),
+        ...(isTalos ? [] : [{ name: PRODUCT_NAME, schemes: ["t3code", "t3code-dev"] }]),
         {
           name: "Web site URL",
           schemes: ["http", "https"],
@@ -2963,10 +2964,10 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       icon: "icons",
       category: "Development",
       synopsis: "Desktop GUI for coding agents",
-      maintainer: "T3 Tools <hello@t3.codes>",
+      maintainer: "Talos contributors",
       protocols: [
         {
-          name: "T3 Code",
+          name: PRODUCT_NAME,
           schemes: ["t3code", "t3code-dev"],
         },
       ],
@@ -3016,6 +3017,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     const winConfig: Record<string, unknown> = {
       target: [target],
       icon: "icon.ico",
+      executableName: updateChannel === "nightly" ? "T3 Code (Nightly)" : "T3 Code (Beta)",
       // Smart App Control validates unpacked native libraries independently; sign them too.
       signExts: [".node", ".dll"],
       // Resource editing sets product icons even when code signing is disabled.
@@ -3974,7 +3976,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       : undefined;
   const stagePackageJson: StagePackageJson = {
     name: "t3code",
-    ...(isTalos && { productName: TALOS.name }),
+    ...(isTalos && { productName: PRODUCT_NAME }),
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,
@@ -3982,11 +3984,10 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     ...(macWebAuthn ? { t3codeWebAuthn: macWebAuthn } : {}),
     private: true,
     packageManager: rootPackageJson.packageManager,
-    description:
-      "T3 Code is an open-source desktop app for coding agents. Work with your existing agent subscriptions, review code changes, and run commands in your projects. Connect from desktop, web, or mobile to continue working remotely.",
+    description: `${PRODUCT_NAME} is an open-source desktop app for coding agents. Work with your existing agent subscriptions, review code changes, and run commands in your projects. Connect from desktop, web, or mobile to continue working remotely.`,
     license: "MIT",
-    homepage: "https://t3.codes",
-    author: "T3 Tools",
+    homepage: FORK_REPOSITORY_URL,
+    author: "Talos contributors",
     main: "apps/desktop/dist-electron/boot.cjs",
     build: yield* createBuildConfig(
       options.platform,
@@ -4312,7 +4313,7 @@ const buildDesktopArtifactCli = Command.make("build-desktop-artifact", {
     Flag.optional,
   ),
 }).pipe(
-  Command.withDescription("Build a desktop artifact for T3 Code."),
+  Command.withDescription(`Build a desktop artifact for ${PRODUCT_NAME}.`),
   Command.withHandler((input) => Effect.flatMap(resolveBuildOptions(input), buildDesktopArtifact)),
 );
 

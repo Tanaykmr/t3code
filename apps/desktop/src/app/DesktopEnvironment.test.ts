@@ -71,6 +71,9 @@ describe("DesktopEnvironment", () => {
 
       assert.equal(development.stateDir, "/Users/alice/.t3/dev");
       assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
+      assert.equal(development.displayName, "Talos (Dev)");
+      assert.equal(production.displayName, "Talos (Beta)");
+      assert.equal(production.appUserModelId, "com.t3tools.t3code");
       assert.isUndefined(production.branding.telemetryDisabled);
     }),
   );
