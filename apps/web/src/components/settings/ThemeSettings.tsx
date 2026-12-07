@@ -5,6 +5,7 @@ import {
   PaintbrushIcon,
   PenLineIcon,
   PlusIcon,
+  SearchIcon,
   SunIcon,
   Trash2Icon,
   UploadIcon,
@@ -38,6 +39,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ThemeImportDialog } from "./ThemeImportDialog";
@@ -53,7 +55,7 @@ import {
   type ThemeMode,
 } from "./ThemePreviewCircles";
 import { ThemeWireframe } from "./ThemeWireframe";
-import { T, useGT } from "gt-react";
+import { T, useGT, Var } from "gt-react";
 
 const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
@@ -573,6 +575,7 @@ export function ThemeLibrary({
   } | null>(null);
   const [isThemeRemovalOpen, setIsThemeRemovalOpen] = useState(false);
   const [themeIdsToRemove, setThemeIdsToRemove] = useState<ReadonlyArray<string>>([]);
+  const [themeQuery, setThemeQuery] = useState("");
   const themeIdsToRemoveSet = new Set(themeIdsToRemove);
   const removeDialogTheme = themeRemovalTarget?.theme;
   const removeDialogCollectionThemes = themeRemovalTarget?.collectionThemes ?? [];
@@ -768,56 +771,63 @@ export function ThemeLibrary({
       .entries(),
   ];
 
-  const renderPairGrid = () => (
-    <div
-      className="grid w-full gap-2"
-      style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))" }}
-    >
-      {STANDARD_THEME_CARDS.map((standardTheme) => (
+  const themeSearch = themeQuery.trim().toLocaleLowerCase();
+  const matchesThemeSearch = (labels: ReadonlyArray<string>) =>
+    themeSearch === "" || labels.some((label) => label.toLocaleLowerCase().includes(themeSearch));
+
+  const standardCards = STANDARD_THEME_CARDS.filter((standardTheme) =>
+    matchesThemeSearch([standardTheme.label]),
+  ).map((standardTheme) => (
+    <ThemeLibraryCard
+      activeModes={pickedModesFor(null)}
+      isActive={false}
+      key={standardTheme.id}
+      onDuplicate={() =>
+        openThemeEditor({
+          editingThemeId: null,
+          seedThemeId: null,
+          seedName: `${standardTheme.label} copy`,
+          initialAppearance,
+        })
+      }
+      onUse={() => persistTheme(appearanceMode === "system" ? "system" : appearanceMode)}
+      onUseMode={handlePairPick(null)}
+      theme={standardTheme}
+    />
+  ));
+
+  const namedCards = [
+    ...MAINTAINER_THEMES.map((maintainerTheme) => ({
+      label: maintainerTheme.label,
+      searchLabels: [maintainerTheme.label],
+      card: (
         <ThemeLibraryCard
-          activeModes={pickedModesFor(null)}
+          activeModes={pickedModesFor(maintainerTheme.id)}
           isActive={false}
-          key={standardTheme.id}
+          key={maintainerTheme.id}
           onDuplicate={() =>
             openThemeEditor({
               editingThemeId: null,
-              seedThemeId: null,
-              seedName: `${standardTheme.label} copy`,
+              seedThemeId: maintainerTheme.id,
+              seedName: `${maintainerTheme.label} copy`,
               initialAppearance,
             })
           }
-          onUse={() => persistTheme(appearanceMode === "system" ? "system" : appearanceMode)}
-          onUseMode={handlePairPick(null)}
-          theme={standardTheme}
+          onUse={() => persistTheme(maintainerTheme.id)}
+          onUseMode={handlePairPick(maintainerTheme.id)}
+          theme={getThemeCardDefinition(maintainerTheme)}
         />
-      ))}
-      {MAINTAINER_THEMES.map((maintainerTheme) => {
-        const card = getThemeCardDefinition(maintainerTheme);
-        return (
-          <ThemeLibraryCard
-            activeModes={pickedModesFor(maintainerTheme.id)}
-            isActive={false}
-            key={maintainerTheme.id}
-            onDuplicate={() =>
-              openThemeEditor({
-                editingThemeId: null,
-                seedThemeId: maintainerTheme.id,
-                seedName: `${maintainerTheme.label} copy`,
-                initialAppearance,
-              })
-            }
-            onUse={() => persistTheme(maintainerTheme.id)}
-            onUseMode={handlePairPick(maintainerTheme.id)}
-            theme={card}
-          />
-        );
-      })}
-      {environmentThemes
-        .filter(
-          // Saved themes win id resolution; show only their card to avoid duplicate keys.
-          (environmentTheme) => !customThemes.some((theme) => theme.id === environmentTheme.id),
-        )
-        .map((environmentTheme) => (
+      ),
+    })),
+    ...environmentThemes
+      .filter(
+        // Saved themes win id resolution; show only their card to avoid duplicate keys.
+        (environmentTheme) => !customThemes.some((theme) => theme.id === environmentTheme.id),
+      )
+      .map((environmentTheme) => ({
+        label: environmentTheme.label,
+        searchLabels: [environmentTheme.label],
+        card: (
           <ThemeLibraryCard
             activeModes={pickedModesFor(environmentTheme.id)}
             isActive={false}
@@ -838,42 +848,71 @@ export function ThemeLibrary({
             onUseMode={handlePairPick(environmentTheme.id)}
             theme={getThemeCardDefinition(environmentTheme)}
           />
-        ))}
-      {customThemeCollections.map(([collectionId, themes]) => (
-        <CustomThemeCollectionCard
-          activeModesFor={pickedModesFor}
-          key={collectionId}
-          onDownload={(customTheme) =>
-            downloadThemeFile(`${customTheme.id}.json`, serializeThemeFile(customTheme))
-          }
-          onDuplicate={(customTheme) =>
-            openThemeEditor({
-              editingThemeId: null,
-              seedThemeId: customTheme.id,
-              seedName: `${customTheme.label} copy`,
-              initialAppearance,
-            })
-          }
-          onEdit={(customTheme) =>
-            openThemeEditor({
-              editingThemeId: customTheme.id,
-              seedThemeId: null,
-              seedName: null,
-              initialAppearance,
-            })
-          }
-          onRemove={(customTheme) => handleRemoveTheme(customTheme, themes)}
-          onUse={(customTheme) => {
-            const modes = getThemeModes(customTheme);
-            if (modes.length === 1) assignHalf(modes[0]!, customTheme.id);
-            else persistTheme(customTheme.id);
-          }}
-          onUseMode={(customTheme, mode) => handlePairPick(customTheme.id)(mode)}
-          themes={themes}
-        />
-      ))}
-    </div>
-  );
+        ),
+      })),
+    ...customThemeCollections.map(([collectionId, themes]) => {
+      const collectionLabel = themes[0]?.collection?.label ?? themes[0]?.label ?? "";
+      return {
+        label: collectionLabel,
+        // A collection card also matches by any variant inside it.
+        searchLabels: [collectionLabel, ...themes.map((customTheme) => customTheme.label)],
+        card: (
+          <CustomThemeCollectionCard
+            activeModesFor={pickedModesFor}
+            key={collectionId}
+            onDownload={(customTheme) =>
+              downloadThemeFile(`${customTheme.id}.json`, serializeThemeFile(customTheme))
+            }
+            onDuplicate={(customTheme) =>
+              openThemeEditor({
+                editingThemeId: null,
+                seedThemeId: customTheme.id,
+                seedName: `${customTheme.label} copy`,
+                initialAppearance,
+              })
+            }
+            onEdit={(customTheme) =>
+              openThemeEditor({
+                editingThemeId: customTheme.id,
+                seedThemeId: null,
+                seedName: null,
+                initialAppearance,
+              })
+            }
+            onRemove={(customTheme) => handleRemoveTheme(customTheme, themes)}
+            onUse={(customTheme) => {
+              const modes = getThemeModes(customTheme);
+              if (modes.length === 1) assignHalf(modes[0]!, customTheme.id);
+              else persistTheme(customTheme.id);
+            }}
+            onUseMode={(customTheme, mode) => handlePairPick(customTheme.id)(mode)}
+            themes={themes}
+          />
+        ),
+      };
+    }),
+  ]
+    .filter((entry) => matchesThemeSearch(entry.searchLabels))
+    .sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }),
+    );
+
+  const renderPairGrid = () =>
+    standardCards.length + namedCards.length === 0 ? (
+      <p className="px-3 py-8 text-center text-sm text-muted-foreground sm:px-4">
+        <T>
+          No themes match “<Var>{themeQuery.trim()}</Var>”
+        </T>
+      </p>
+    ) : (
+      <div
+        className="grid w-full gap-2"
+        style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))" }}
+      >
+        {standardCards}
+        {namedCards.map((entry) => entry.card)}
+      </div>
+    );
 
   return (
     <div className="space-y-3">
@@ -884,6 +923,30 @@ export function ThemeLibrary({
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-3 px-3 pt-5 sm:px-4">
         <h3 className="text-base font-semibold text-foreground">{setting("theme").title}</h3>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <InputGroup className="w-full sm:w-52 **:[input]:h-8">
+            <InputGroupAddon>
+              <SearchIcon aria-hidden className="size-3.5" />
+            </InputGroupAddon>
+            {/* Native search inputs clear on Escape even during IME composition. */}
+            <InputGroupInput
+              aria-label={gt("Search themes")}
+              enterKeyHint="search"
+              onChange={(event) => setThemeQuery(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === "Escape" && themeQuery) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setThemeQuery("");
+                }
+              }}
+              placeholder={gt("Search themes")}
+              role="searchbox"
+              size="sm"
+              type="text"
+              value={themeQuery}
+            />
+          </InputGroup>
           <Button
             size="xs"
             variant="outline"
