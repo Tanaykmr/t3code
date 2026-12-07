@@ -8,9 +8,5 @@
   "ember-light",
   "ember-dark",
   "iris-light",
-  "iris-dark",
-  "blueprint-light",
-  "blueprint-dark",
-  "night-sky-light",
-  "night-sky-dark"
+  "iris-dark"
 ]

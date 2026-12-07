@@ -1,4 +1,4 @@
-import { useGT } from "gt-react";
+import { msg, useGT } from "gt-react";
 import { MoonIcon, SunIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import {
@@ -6,6 +6,7 @@ import {
   THEME_PREVIEW_RENDER_SPECS,
 } from "@t3tools/shared/themePreview";
 import { cn } from "../../lib/utils";
+import type { MessageResolver } from "../../i18n/messages";
 import {
   getThemeColorsForMode,
   getThemeModes,
@@ -76,10 +77,20 @@ export function previewColorsOf(
   return card.previews.find((preview) => preview.mode === mode)?.colors ?? null;
 }
 
-export function getThemeCardDefinition(theme: ThemeDefinition): ThemeCardDefinition {
+const ILLUSTRATED_THEME_NAMES: Readonly<Record<string, string>> = {
+  blueprint: msg("Blueprint", { $context: "color theme name" }),
+  "blueprint-light": msg("Blueprint Light", { $context: "color theme name" }),
+  "night-sky": msg("Night Sky", { $context: "color theme name" }),
+};
+
+export function getThemeCardDefinition(
+  theme: ThemeDefinition,
+  resolve?: MessageResolver,
+): ThemeCardDefinition {
+  const name = theme.sidebarArtworkVariant ? ILLUSTRATED_THEME_NAMES[theme.id] : undefined;
   return {
     id: theme.id,
-    label: theme.label,
+    label: name && resolve ? resolve(name) : theme.label,
     previews: getThemeModes(theme).map((mode) => {
       const colors = getThemeColorsForMode(theme, mode) ?? theme.colors;
       return {

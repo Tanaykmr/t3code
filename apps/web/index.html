@@ -123,17 +123,19 @@
             },
           },
           blueprint: {
-            light: {
-              background: "oklch(0.987 0.006 240)",
-              foreground: "oklch(0.285 0.075 260)",
-              accent: "oklch(0.495 0.165 260)",
-              chrome: "oklch(0.987 0.006 240)",
-            },
             dark: {
               background: "oklch(0.262 0.062 255)",
               foreground: "oklch(0.962 0.014 235)",
               accent: "oklch(0.84 0.105 222)",
               chrome: "oklch(0.262 0.062 255)",
+            },
+          },
+          "blueprint-light": {
+            light: {
+              background: "oklch(0.987 0.006 240)",
+              foreground: "oklch(0.285 0.075 260)",
+              accent: "oklch(0.495 0.165 260)",
+              chrome: "oklch(0.987 0.006 240)",
             },
           },
           "night-sky": {
@@ -167,6 +169,7 @@
           "ember",
           "iris",
           "blueprint",
+          "blueprint-light",
           "night-sky",
           "t3-chat-dark",
           "t3-grove",
@@ -278,7 +281,7 @@
             themeModes !== null;
           const theme = isKnownTheme && storedTheme ? storedTheme : "system";
           const isThemed = isKnownTheme && themeModes !== null;
-          const baseAppearance = customTheme ? customTheme.appearance : "light";
+          const baseAppearance = customTheme?.appearance ?? builtInModes?.[0] ?? "light";
           const systemMode = prefersDark ? "dark" : "light";
           const storedAppearanceMode = window.localStorage.getItem(
             THEME_APPEARANCE_MODE_STORAGE_KEY,

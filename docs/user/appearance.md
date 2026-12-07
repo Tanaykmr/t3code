@@ -14,7 +14,7 @@ Customize T3 Code's theme, light/dark appearance, math rendering, motion, and cu
 
 Dev and Nightly builds identify themselves with artwork in the sidebar header. Choose the artwork, the version pill, or nothing in **Settings → Appearance → Environment identification**. Only built-in themes show artwork.
 
-The Blueprint and Night Sky themes bring their own artwork and show it on every build. When their artwork differs from your build's, for example Blueprint on a Nightly build, the version pill appears beside it. Pick a specific artwork, **Version pill**, or **None** to override the theme.
+Blueprint, Blueprint Light, and Night Sky bring their own artwork and show it on every build. When their artwork differs from your build's, for example Blueprint on a Nightly build, the version pill appears beside it. Pick a specific artwork, **Version pill**, or **None** to override the theme. Pair Blueprint with dark mode and Blueprint Light with light mode if you want the grid in either appearance.
 
 ## Composer context
 

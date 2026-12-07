@@ -22,10 +22,7 @@ import {
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
-import {
-  useEnvironmentIdentificationMode,
-  useThemeSidebarArtworkVariant,
-} from "../../hooks/useSettings";
+import { useEnvironmentIdentificationAppearance } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -136,7 +133,8 @@ export function AppearanceSettingsPanel() {
   const updateSettings = useUpdateScopedSettings();
   const environmentStageLabel = useEnvironmentStageLabel();
   const environmentStageVariant = resolveSidebarStageBackdropVariant(environmentStageLabel);
-  const themeArtwork = useThemeSidebarArtworkVariant();
+  const { mode: effectiveEnvironmentIdentificationMode, themeArtwork } =
+    useEnvironmentIdentificationAppearance();
   const environmentIdentificationOptionList = environmentIdentificationOptions(
     environmentStageVariant,
     themeArtwork,
@@ -146,7 +144,6 @@ export function AppearanceSettingsPanel() {
       ([value]) => value === settings.environmentIdentificationMode,
     )?.[1] ?? ENVIRONMENT_IDENTIFICATION_LABELS[settings.environmentIdentificationMode],
   );
-  const effectiveEnvironmentIdentificationMode = useEnvironmentIdentificationMode();
   const themeHidesEnvironmentArtwork =
     effectiveEnvironmentIdentificationMode === "pill" &&
     resolveSidebarStageBackdropVariant(

@@ -425,7 +425,7 @@ function resolveEnvironmentIdentificationMode(input: {
     : input.mode;
 }
 
-export function useEnvironmentIdentificationMode(): EnvironmentIdentificationMode {
+export function useEnvironmentIdentificationAppearance() {
   const settingsHydrated = useClientSettingsHydrated();
   const mode = useClientSettings((settings) => settings.environmentIdentificationMode);
   const { resolvedTheme, theme, themeHalves } = useTheme();
@@ -436,24 +436,15 @@ export function useEnvironmentIdentificationMode(): EnvironmentIdentificationMod
   );
   const activeTheme = resolveThemeHalf(theme, themeHalves, resolvedTheme);
   const activeThemeDefinition = getThemeDefinition(activeTheme);
-  return resolveEnvironmentIdentificationMode({
-    mode,
-    settingsHydrated,
-    paletteThemeActive: previewSidebarArtwork !== null || activeThemeDefinition !== null,
-    paletteThemeAllowsArtwork: previewSidebarArtwork ?? themeAllowsSidebarArtwork(activeTheme),
-  });
-}
-
-/** The art the active built-in theme shows in place of the channel's art, if any. */
-export function useThemeSidebarArtworkVariant(): "dev" | "nightly" | null {
-  const { resolvedTheme, theme, themeHalves } = useTheme();
-  const previewSidebarArtwork = useSyncExternalStore(
-    subscribeToThemePreview,
-    getThemePreviewSidebarArtwork,
-    () => null,
-  );
-  if (previewSidebarArtwork !== null) return null;
-  return themeSidebarArtworkVariant(resolveThemeHalf(theme, themeHalves, resolvedTheme));
+  return {
+    mode: resolveEnvironmentIdentificationMode({
+      mode,
+      settingsHydrated,
+      paletteThemeActive: previewSidebarArtwork !== null || activeThemeDefinition !== null,
+      paletteThemeAllowsArtwork: previewSidebarArtwork ?? themeAllowsSidebarArtwork(activeTheme),
+    }),
+    themeArtwork: previewSidebarArtwork === null ? themeSidebarArtworkVariant(activeTheme) : null,
+  };
 }
 
 export async function prepareModelPreferencesPatch(

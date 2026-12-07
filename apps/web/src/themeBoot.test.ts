@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 
 import indexHtml from "../index.html?raw";
 import {
@@ -11,12 +12,7 @@ import {
   publishedThemeDefinitions,
   resolveThemeAppearance,
   T3_CHAT_THEME,
-  BLUEPRINT_THEME,
-  EMBER_THEME,
   GROVE_THEME,
-  IRIS_THEME,
-  NIGHT_SKY_THEME,
-  OCEAN_THEME,
   THEME_APPEARANCE_MODE_STORAGE_KEY,
   THEME_FOLLOW_SYSTEM_STORAGE_KEY,
   toCanonicalThemeColor,
@@ -312,19 +308,9 @@ describe("index.html boot script", () => {
   });
 
   it("keeps every built-in boot splash in sync with the real palettes", () => {
-    for (const theme of [
-      T3_CHAT_THEME,
-      GROVE_THEME,
-      OCEAN_THEME,
-      EMBER_THEME,
-      IRIS_THEME,
-      BLUEPRINT_THEME,
-      NIGHT_SKY_THEME,
-    ]) {
-      expect(theme.appearance).toBe("light");
+    for (const theme of BUILT_IN_THEMES) {
       for (const mode of ["light", "dark"] as const) {
-        const colors = getThemeColorsForMode(theme, mode);
-        expect(colors).not.toBeNull();
+        const colors = getThemeColorsForMode(theme, mode) ?? theme.colors;
         const boot = runBootScript({
           storage: {
             [THEME_STORAGE_KEY]: theme.id,
@@ -333,12 +319,14 @@ describe("index.html boot script", () => {
           prefersDark: mode === "dark",
         });
         expect(boot.themeId).toBe(theme.id);
-        expect(boot.isDark).toBe(mode === "dark");
-        expect(boot.bootVariables["--boot-background"]).toBe(colors!.canvas);
-        expect(boot.bootVariables["--boot-foreground"]).toBe(colors!.text);
-        expect(boot.bootVariables["--boot-accent"]).toBe(colors!.accent);
-        expect(boot.backgroundColor).toBe(colors!.chrome);
-        expect(boot.metaContent).toBe(colors!.chrome);
+        expect(boot.isDark).toBe(
+          resolveThemeAppearance(theme.id, mode === "dark", undefined, mode) === "dark",
+        );
+        expect(boot.bootVariables["--boot-background"]).toBe(colors.canvas);
+        expect(boot.bootVariables["--boot-foreground"]).toBe(colors.text);
+        expect(boot.bootVariables["--boot-accent"]).toBe(colors.accent);
+        expect(boot.backgroundColor).toBe(colors.chrome);
+        expect(boot.metaContent).toBe(colors.chrome);
       }
     }
   });

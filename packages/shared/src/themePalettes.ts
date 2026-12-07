@@ -1,16 +1,15 @@
+export const MOBILE_BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
+
 export const BUILT_IN_THEME_IDS = [
-  "t3-chat",
-  "grove",
-  "ocean",
-  "ember",
-  "iris",
+  ...MOBILE_BUILT_IN_THEME_IDS,
   "blueprint",
+  "blueprint-light",
   "night-sky",
 ] as const;
 
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
 
-export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
+export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...MOBILE_BUILT_IN_THEME_IDS] as const;
 
 /** Reserve appearance keywords, built-ins, and legacy aliases so custom themes cannot capture stored preferences. */
 export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
@@ -31,7 +30,7 @@ export const UNPUBLISHABLE_THEME_IDS: ReadonlySet<string> = new Set([
   MOBILE_DEFAULT_THEME_ID,
 ]);
 
-export type BuiltInThemeId = (typeof BUILT_IN_THEME_IDS)[number];
+export type MobileBuiltInThemeId = (typeof MOBILE_BUILT_IN_THEME_IDS)[number];
 export type MobileThemeId = (typeof MOBILE_THEME_IDS)[number];
 export type ThemeAppearance = "light" | "dark";
 
@@ -944,6 +943,9 @@ const BLUEPRINT_CSS = `:root {
   background-size: 100% 100%, 100% 100%, 96px 96px, 96px 96px, 24px 24px, 24px 24px;
   background-position: 0 0, 0 0, -1px -1px, -1px -1px, -1px -1px, -1px -1px;
 }
+[data-thread-details-card] {
+  background-image: radial-gradient(ellipse 90% 70% at 100% 0%, var(--blueprint-glow), transparent);
+}
 [data-chat-empty-state] > p::before {
   content: "";
   display: block;
@@ -965,6 +967,78 @@ const BLUEPRINT_CSS = `:root {
 export const BLUEPRINT_THEME: ThemeDefinition = {
   id: "blueprint",
   label: "Blueprint",
+  appearance: "dark",
+  colors: {
+    canvas: "oklch(0.262 0.062 255)",
+    chrome: "oklch(0.262 0.062 255)",
+    toolbar: "oklch(0.262 0.062 255)",
+    toolbarForeground: "oklch(0.962 0.014 235)",
+    toolbarBorder: "oklch(0.395 0.07 250)",
+    toolbarControl: "oklch(0.32 0.068 252)",
+    toolbarControlForeground: "oklch(0.962 0.014 235)",
+    toolbarControlHover: "oklch(0.36 0.072 250)",
+    surface: "oklch(0.285 0.064 254)",
+    surfaceRaised: "oklch(0.315 0.066 253)",
+    surfaceOverlay: "oklch(0.335 0.066 252)",
+    text: "oklch(0.962 0.014 235)",
+    textMuted: "oklch(0.79 0.04 240)",
+    border: "oklch(0.395 0.07 250)",
+    input: "oklch(0.46 0.075 248)",
+    focus: "oklch(0.84 0.105 222)",
+    accent: "oklch(0.84 0.105 222)",
+    accentForeground: "oklch(0.24 0.06 256)",
+    secondary: "oklch(0.33 0.066 252)",
+    secondaryForeground: "oklch(0.962 0.014 235)",
+    muted: "oklch(0.3 0.064 253)",
+    mutedForeground: "oklch(0.79 0.04 240)",
+    placeholder: "oklch(0.72 0.045 242)",
+    secondaryLabel: "oklch(0.79 0.04 240)",
+    iconMuted: "oklch(0.72 0.045 242)",
+    error: "oklch(0.68 0.19 22)",
+    errorForeground: "oklch(0.78 0.13 20)",
+    errorSurface: "oklch(0.31 0.06 10)",
+    warning: "oklch(0.8 0.15 75)",
+    warningForeground: "oklch(0.86 0.13 82)",
+    warningSurface: "oklch(0.33 0.05 80)",
+    update: "oklch(0.84 0.105 222)",
+    updateForeground: "oklch(0.88 0.07 222)",
+    updateSurface: "oklch(0.36 0.075 240)",
+    accentSurface: "oklch(0.355 0.078 248)",
+    accentSurfaceForeground: "oklch(0.962 0.014 235)",
+    messageSurface: "oklch(0.355 0.078 248)",
+    messageForeground: "oklch(0.962 0.014 235)",
+    messageAction: "oklch(0.84 0.105 222)",
+    messageActionForeground: "oklch(0.24 0.06 256)",
+    messageActionHover: "oklch(0.88 0.09 220)",
+    codeBackground: "oklch(0.215 0.052 257)",
+    codeForeground: "oklch(0.95 0.016 235)",
+    searchMatchBackground: "oklch(0.55 0.1 85)",
+    searchMatchForeground: "oklch(0.97 0 0)",
+    searchMatchActiveBackground: "oklch(0.774202 0.151946 74.331)",
+    searchMatchActiveForeground: "oklch(0.216164 0.028283 77.423)",
+    sidebar: "oklch(0.232 0.058 257)",
+    sidebarForeground: "oklch(0.962 0.014 235)",
+    sidebarMutedForeground: "oklch(0.79 0.04 240)",
+    sidebarControlSurface: "oklch(0.31 0.066 252)",
+    sidebarRowHover: "oklch(0.285 0.066 252)",
+    sidebarRowActive: "oklch(0.32 0.074 250)",
+    sidebarRowSelected: "oklch(0.345 0.08 248)",
+    sidebarBorder: "oklch(0.395 0.07 250)",
+    terminalBackground: "oklch(0.215 0.052 257)",
+    terminalForeground: "oklch(0.95 0.016 235)",
+    terminalCursor: "oklch(0.84 0.105 222)",
+    terminalSelection: "oklch(0.4 0.085 245)",
+    terminalScrollbar: "oklch(0.48 0.05 248)",
+    terminalScrollbarHover: "oklch(0.58 0.05 246)",
+  },
+  sidebarArtwork: true,
+  sidebarArtworkVariant: "dev",
+  css: BLUEPRINT_CSS,
+};
+
+export const BLUEPRINT_LIGHT_THEME: ThemeDefinition = {
+  id: "blueprint-light",
+  label: "Blueprint Light",
   appearance: "light",
   colors: {
     canvas: "oklch(0.987 0.006 240)",
@@ -1029,71 +1103,6 @@ export const BLUEPRINT_THEME: ThemeDefinition = {
     terminalScrollbar: "oklch(0.8 0.025 248)",
     terminalScrollbarHover: "oklch(0.72 0.03 250)",
   },
-  variants: {
-    dark: {
-      canvas: "oklch(0.262 0.062 255)",
-      chrome: "oklch(0.262 0.062 255)",
-      toolbar: "oklch(0.262 0.062 255)",
-      toolbarForeground: "oklch(0.962 0.014 235)",
-      toolbarBorder: "oklch(0.395 0.07 250)",
-      toolbarControl: "oklch(0.32 0.068 252)",
-      toolbarControlForeground: "oklch(0.962 0.014 235)",
-      toolbarControlHover: "oklch(0.36 0.072 250)",
-      surface: "oklch(0.285 0.064 254)",
-      surfaceRaised: "oklch(0.315 0.066 253)",
-      surfaceOverlay: "oklch(0.335 0.066 252)",
-      text: "oklch(0.962 0.014 235)",
-      textMuted: "oklch(0.79 0.04 240)",
-      border: "oklch(0.395 0.07 250)",
-      input: "oklch(0.46 0.075 248)",
-      focus: "oklch(0.84 0.105 222)",
-      accent: "oklch(0.84 0.105 222)",
-      accentForeground: "oklch(0.24 0.06 256)",
-      secondary: "oklch(0.33 0.066 252)",
-      secondaryForeground: "oklch(0.962 0.014 235)",
-      muted: "oklch(0.3 0.064 253)",
-      mutedForeground: "oklch(0.79 0.04 240)",
-      placeholder: "oklch(0.72 0.045 242)",
-      secondaryLabel: "oklch(0.79 0.04 240)",
-      iconMuted: "oklch(0.72 0.045 242)",
-      error: "oklch(0.68 0.19 22)",
-      errorForeground: "oklch(0.78 0.13 20)",
-      errorSurface: "oklch(0.31 0.06 10)",
-      warning: "oklch(0.8 0.15 75)",
-      warningForeground: "oklch(0.86 0.13 82)",
-      warningSurface: "oklch(0.33 0.05 80)",
-      update: "oklch(0.84 0.105 222)",
-      updateForeground: "oklch(0.88 0.07 222)",
-      updateSurface: "oklch(0.36 0.075 240)",
-      accentSurface: "oklch(0.355 0.078 248)",
-      accentSurfaceForeground: "oklch(0.962 0.014 235)",
-      messageSurface: "oklch(0.355 0.078 248)",
-      messageForeground: "oklch(0.962 0.014 235)",
-      messageAction: "oklch(0.84 0.105 222)",
-      messageActionForeground: "oklch(0.24 0.06 256)",
-      messageActionHover: "oklch(0.88 0.09 220)",
-      codeBackground: "oklch(0.215 0.052 257)",
-      codeForeground: "oklch(0.95 0.016 235)",
-      searchMatchBackground: "oklch(0.55 0.1 85)",
-      searchMatchForeground: "oklch(0.97 0 0)",
-      searchMatchActiveBackground: "oklch(0.774202 0.151946 74.331)",
-      searchMatchActiveForeground: "oklch(0.216164 0.028283 77.423)",
-      sidebar: "oklch(0.232 0.058 257)",
-      sidebarForeground: "oklch(0.962 0.014 235)",
-      sidebarMutedForeground: "oklch(0.79 0.04 240)",
-      sidebarControlSurface: "oklch(0.31 0.066 252)",
-      sidebarRowHover: "oklch(0.285 0.066 252)",
-      sidebarRowActive: "oklch(0.32 0.074 250)",
-      sidebarRowSelected: "oklch(0.345 0.08 248)",
-      sidebarBorder: "oklch(0.395 0.07 250)",
-      terminalBackground: "oklch(0.215 0.052 257)",
-      terminalForeground: "oklch(0.95 0.016 235)",
-      terminalCursor: "oklch(0.84 0.105 222)",
-      terminalSelection: "oklch(0.4 0.085 245)",
-      terminalScrollbar: "oklch(0.48 0.05 248)",
-      terminalScrollbarHover: "oklch(0.58 0.05 246)",
-    },
-  },
   sidebarArtwork: true,
   sidebarArtworkVariant: "dev",
   css: BLUEPRINT_CSS,
@@ -1122,6 +1131,9 @@ const NIGHT_SKY_CSS = `:root {
     var(--night-sky-stars);
   background-size: 100% 100%, 100% 100%, 530px 530px, 220px 220px;
   background-repeat: no-repeat, no-repeat, repeat, repeat;
+}
+[data-thread-details-card] {
+  background-image: radial-gradient(ellipse 90% 70% at 100% 0%, var(--night-sky-glow), transparent);
 }
 [data-chat-empty-state] > p::before {
   content: "";
@@ -1278,13 +1290,18 @@ export const NIGHT_SKY_THEME: ThemeDefinition = {
   css: NIGHT_SKY_CSS,
 };
 
-export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
+export const MOBILE_BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
+];
+
+export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
+  ...MOBILE_BUILT_IN_THEMES,
   BLUEPRINT_THEME,
+  BLUEPRINT_LIGHT_THEME,
   NIGHT_SKY_THEME,
 ];
 

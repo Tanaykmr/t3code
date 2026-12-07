@@ -4,10 +4,7 @@ import { useId } from "react";
 
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
-import {
-  useEnvironmentIdentificationMode,
-  useThemeSidebarArtworkVariant,
-} from "../hooks/useSettings";
+import { useEnvironmentIdentificationAppearance } from "../hooks/useSettings";
 import { primaryServerConfigAtom } from "../state/server";
 
 export type SidebarStageBackdropVariant = "nightly" | "dev";
@@ -80,8 +77,7 @@ export function useEnvironmentStageLabel(): string {
 export function useEnvironmentIdentification(): EnvironmentIdentification {
   return resolveEnvironmentIdentification({
     stageLabel: useEnvironmentStageLabel(),
-    mode: useEnvironmentIdentificationMode(),
-    themeArtwork: useThemeSidebarArtworkVariant(),
+    ...useEnvironmentIdentificationAppearance(),
   });
 }
 
