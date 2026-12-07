@@ -341,16 +341,12 @@ function BoatRowView({
             label={gt("Idle timeout for {name}", { name: server.displayName })}
             value={boatIdleTimeoutSeconds(server)}
             disabled={!canManage || row.stale || busy !== null || server.lifecycle === "deleting"}
-            onChange={async (idleTimeoutSeconds) => {
+            onChange={(idleTimeoutSeconds) => {
               setBusy("idle-timeout");
-              try {
-                await setIdleTimeout({
-                  environmentId: row.controllerEnvironmentId,
-                  input: { managedId: server.managedId, idleTimeoutSeconds },
-                });
-              } finally {
-                setBusy(null);
-              }
+              void setIdleTimeout({
+                environmentId: row.controllerEnvironmentId,
+                input: { managedId: server.managedId, idleTimeoutSeconds },
+              }).finally(() => setBusy(null));
             }}
           />
         </label>

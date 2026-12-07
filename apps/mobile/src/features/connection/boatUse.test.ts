@@ -231,7 +231,7 @@ it("reports presence for an actively used guest without its controller, not for 
   noteBoatActivity(guest);
   setActive(true);
   expect(run).not.toHaveBeenCalled();
-  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+  vi.spyOn(performance, "now").mockReturnValue(performance.now() + 60_000);
   try {
     noteBoatActivity(guest);
     noteBoatActivity(guest);

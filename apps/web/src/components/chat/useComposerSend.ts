@@ -1829,25 +1829,23 @@ export function useComposerSend(input: ComposerSendInput) {
     const wake = sendInFlightRef.current ? null : requestBoatEnvironment(environmentId);
     if (wake === null) return send(...args);
     boatSends.current.add(routeThreadKey);
-    try {
-      let boat = false;
-      const {
-        result: ready,
-        draftReady,
-        sameRoute,
-      } = await waitBeforeSend(
-        wake.then(async (ready) => {
-          if (!ready) return false;
-          boat = hasBoatGuest(environmentId);
-          return !boat || waitForBoatScope(environmentId, AuthOrchestrationOperateScope);
-        }),
-        false,
-      );
-      if (!ready || !draftReady || !(detached || sameRoute)) return;
-      await send(args[0], args[1], args[2], args[3], args[4], boat);
-    } finally {
-      boatSends.current.delete(routeThreadKey);
-    }
+    const readiness = wake.then(async (ready) => {
+      if (!ready) return { ready: false, boat: false };
+      const boat = hasBoatGuest(environmentId);
+      return {
+        ready: !boat || (await waitForBoatScope(environmentId, AuthOrchestrationOperateScope)),
+        boat,
+      };
+    });
+    return waitBeforeSend(readiness, false)
+      .then(({ result, draftReady, sameRoute }) => {
+        if (result.ready && draftReady && (detached || sameRoute)) {
+          return send(args[0], args[1], args[2], args[3], args[4], result.boat);
+        }
+      })
+      .finally(() => {
+        boatSends.current.delete(routeThreadKey);
+      });
   };
   const sendAfterBoatWakeLatest = useStableCallback(sendAfterBoatWake);
   const sendWithEnvironmentRefresh = async (...args: Parameters<typeof onSend>) => {
