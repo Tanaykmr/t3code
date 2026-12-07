@@ -811,6 +811,10 @@ export default function ChatView(props: ChatViewProps) {
     pendingServerThreadStartFromOriginByThreadId,
     setPendingServerThreadStartFromOriginByThreadId,
   ] = useState<Record<string, boolean>>({});
+  const [
+    pendingServerThreadWorktreeRepositoriesByThreadId,
+    setPendingServerThreadWorktreeRepositoriesByThreadId,
+  ] = useState<Record<string, ReadonlyArray<string>>>({});
   const legendListRef = useRef<LegendListRef | null>(null);
   const conversationArea = workspaceAreaProps("conversation", 1, gt("Conversation"));
   const [composerOverlayElement, setComposerOverlayElement] = useState<HTMLDivElement | null>(null);
@@ -2465,12 +2469,15 @@ export default function ChatView(props: ChatViewProps) {
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
-  // Only a new thread's draft holds a choice; anything else leaves it to the server's default.
+  // Only a new thread's draft, or the empty thread it started, holds a choice; anything else
+  // leaves it to the server's default.
   const worktreeRepositories = resolveWorktreeRepositorySelection({
     choices: worktreeRepositoryChoices.choices,
     chosen: isLocalDraftThread
       ? (draftThread?.worktreeRepositories ?? rememberedWorktreeRepositories)
-      : undefined,
+      : canOverrideServerThreadEnvMode
+        ? pendingServerThreadWorktreeRepositoriesByThreadId[activeThread?.id ?? ""]
+        : undefined,
   }).strategyRepositories;
   const localCheckoutBranchMismatch = isServerThread
     ? resolveLocalCheckoutBranchMismatch({
@@ -3306,6 +3313,13 @@ export default function ChatView(props: ChatViewProps) {
       ...current,
       [threadRef.threadId]: draftThread.startFromOrigin,
     }));
+    const chosenRepositories = draftThread.worktreeRepositories ?? rememberedWorktreeRepositories;
+    if (chosenRepositories !== undefined) {
+      setPendingServerThreadWorktreeRepositoriesByThreadId((current) => ({
+        ...current,
+        [threadRef.threadId]: chosenRepositories,
+      }));
+    }
     const checkoutPullRequestUrl = checkoutPullRequestUrlToLink(draftThread);
     if (checkoutPullRequestUrl) linkCheckoutPullRequest(threadRef, checkoutPullRequestUrl);
     finalizePromotedDraftThreadByRef(threadRef);
