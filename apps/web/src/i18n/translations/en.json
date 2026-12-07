@@ -13228,5 +13228,15 @@
   "7351620782d2e759": "Off",
   "d00926ed83d2efda": "Could not connect to {name}",
   "2a136e8f07224cef": "Connected to {name}",
-  "c08b4e63557a5793": "Start threads on it from the environment picker."
+  "c08b4e63557a5793": "Start threads on it from the environment picker.",
+  "a7f2bfaaed1e4d20": "Search themes",
+  "3736c9df44d0dacf": [
+    "No themes match “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ]
 }

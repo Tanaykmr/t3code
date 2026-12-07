@@ -13214,5 +13214,15 @@
   "7351620782d2e759": "Desactivado",
   "d00926ed83d2efda": "No se pudo conectar con {name}",
   "2a136e8f07224cef": "Conectado a {name}",
-  "c08b4e63557a5793": "Inicia hilos en él desde el selector de entornos."
+  "c08b4e63557a5793": "Inicia hilos en él desde el selector de entornos.",
+  "a7f2bfaaed1e4d20": "Search themes",
+  "3736c9df44d0dacf": [
+    "No themes match “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ]
 }
