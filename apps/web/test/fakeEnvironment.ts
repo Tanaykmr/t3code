@@ -72,6 +72,7 @@ const descriptor = {
     repositoryIdentity: true,
     sideChats: true,
     freshContext: true,
+    boards: true,
     fileAttachments: { maxUploadBytes: 10_000_000 },
   },
 };
@@ -462,22 +463,27 @@ const handlers: Record<string, (input: never) => unknown> = {
     Effect.suspend(() => {
       dispatched.push(command);
       if (acceptCommands && !holdCommand(command)) {
-        if (command.type !== "thread.fork" || !command.sideChat || shellSubscriber === null)
+        const created: FakeThread | null =
+          command.type === "thread.fork" && command.sideChat
+            ? {
+                id: command.targetThreadId,
+                title: command.title ?? "Side chat",
+                sideChatOf: command.sourceThreadId,
+                runs: [],
+                items: [],
+              }
+            : command.type === "thread.create"
+              ? { id: command.threadId, title: command.title, runs: [], items: [] }
+              : null;
+        if (created === null || shellSubscriber === null)
           return Effect.succeed({ sequence: sequence + 1 });
-        const fork: FakeThread = {
-          id: command.targetThreadId,
-          title: command.title ?? "Side chat",
-          sideChatOf: command.sourceThreadId,
-          runs: [],
-          items: [],
-        };
-        threads = [...threads, fork];
+        threads = [...threads, created];
         sequence += 1;
         return Queue.offer(shellSubscriber, {
           kind: "thread.updated",
           sequence,
           location: "active",
-          thread: shellOf(fork),
+          thread: shellOf(created),
         }).pipe(Effect.as({ sequence }));
       }
       const reply = Deferred.makeUnsafe<never, OrchestrationV2DispatchCommandError>();

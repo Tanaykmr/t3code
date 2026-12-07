@@ -158,7 +158,8 @@ import {
 } from "../lib/assistantCitationNavigation";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { useStore } from "zustand";
-import { useAgentBoardReveal } from "../openThreadBoard";
+import { registerDraftThreadStarter, useAgentBoardReveal } from "../openThreadBoard";
+import { wasBootstrapThreadDeleted } from "@t3tools/client-runtime/errors";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -229,7 +230,7 @@ import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
 import { projectScriptIdFromCommand } from "~/projectScripts";
-import { newMessageId } from "~/lib/utils";
+import { newMessageId, newThreadId } from "~/lib/utils";
 import {
   isInSideChatPane,
   resolveThreadOpenRoute,
@@ -269,6 +270,10 @@ import {
   type ComposerImageAttachment,
   type DraftThreadEnvMode,
   composerTargetKey,
+  checkoutPullRequestUrlToLink,
+  finalizePromotedDraftThreadByRef,
+  markPromotedDraftThreadByRef,
+  restoreFailedDraftThread,
   useComposerDraftStore,
   DraftId,
 } from "../composerDraftStore";
@@ -307,6 +312,7 @@ import {
   useThreadHistory,
   useQuietThreadShell,
   useThreadCheckpointSummaries,
+  waitForThreadShell,
 } from "../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
@@ -536,6 +542,7 @@ export default function ChatView(props: ChatViewProps) {
   const interruptThreadTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
   });
+  const createThread = useAtomCommand(threadEnvironment.create, { reportFailure: false });
   const loadEarlierThreadHistory = useAtomCommand(threadEnvironment.loadEarlierHistory, {
     label: "load earlier thread history",
     reportFailure: false,
@@ -3257,6 +3264,59 @@ export default function ChatView(props: ChatViewProps) {
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
   });
+
+  const startDraftThread = async (): Promise<ScopedThreadRef | null> => {
+    if (!draftId || !draftThread || !isLocalDraftThread || !activeThread || !activeProject) {
+      return null;
+    }
+    const threadRef = scopeThreadRef(draftThread.environmentId, draftThread.threadId);
+    markPromotedDraftThreadByRef(threadRef);
+    const result = await createThread({
+      environmentId: threadRef.environmentId,
+      input: {
+        threadId: threadRef.threadId,
+        projectId: activeProject.id,
+        // oxlint-disable-next-line t3code/no-untranslated-copy -- stored on the server as the thread title, which its first message replaces
+        title: "New thread",
+        modelSelection:
+          composerRef.current?.getSendContext().selectedModelSelection ??
+          activeThread.modelSelection,
+        runtimeMode,
+        interactionMode: DEFAULT_INTERACTION_MODE,
+        branch: activeThreadBranch,
+        worktreePath: activeThread.worktreePath,
+      },
+    });
+    if (result._tag === "Failure") {
+      const error = squashAtomCommandFailure(result);
+      restoreFailedDraftThread(
+        draftId,
+        draftThread,
+        wasBootstrapThreadDeleted(error) ? newThreadId() : threadRef.threadId,
+      );
+      throw error;
+    }
+    // Workspace choices a draft keeps until its first send become this thread's pending
+    // overrides, which apply only once its shell is here and survive the handoff to its route.
+    await waitForThreadShell(threadRef);
+    if (draftThread.envMode === "worktree" && activeThread.worktreePath === null) {
+      setPendingServerThreadEnvModeEntry({ threadId: threadRef.threadId, mode: "worktree" });
+    }
+    setPendingServerThreadStartFromOriginByThreadId((current) => ({
+      ...current,
+      [threadRef.threadId]: draftThread.startFromOrigin,
+    }));
+    const checkoutPullRequestUrl = checkoutPullRequestUrlToLink(draftThread);
+    if (checkoutPullRequestUrl) linkCheckoutPullRequest(threadRef, checkoutPullRequestUrl);
+    finalizePromotedDraftThreadByRef(threadRef);
+    return threadRef;
+  };
+  const startDraftThreadStable = useStableCallback(startDraftThread);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this draft's thread starter in the module-level registry the command palette calls
+  useEffect(
+    () => (draftId ? registerDraftThreadStarter(draftId, startDraftThreadStable) : undefined),
+    [draftId, startDraftThreadStable],
+  );
 
   const onWorktreeSetupWorkLocally = () => {
     if (!worktreeSetup || worktreeSetup.phase !== "running" || !draftId) {

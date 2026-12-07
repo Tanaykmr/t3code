@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import { useEffect, useEffectEvent } from "react";
 
+import { type DraftId, useComposerDraftStore } from "./composerDraftStore";
 import { useRightPanelStore } from "./rightPanelStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { boardEnvironment } from "./state/board";
@@ -31,6 +32,31 @@ export function openThreadBoard(threadRef: ScopedThreadRef): void {
     { environmentId: threadRef.environmentId, input: { threadId: threadRef.threadId } },
     { reportFailure: false },
   );
+}
+
+type DraftThreadStarter = () => Promise<ScopedThreadRef | null>;
+
+const draftThreadStarters = new Map<DraftId, DraftThreadStarter>();
+
+/** The chat view showing a draft starts its thread with the settings its composer holds. */
+export function registerDraftThreadStarter(
+  draftId: DraftId,
+  start: DraftThreadStarter,
+): () => void {
+  draftThreadStarters.set(draftId, start);
+  return () => {
+    if (draftThreadStarters.get(draftId) === start) draftThreadStarters.delete(draftId);
+  };
+}
+
+/**
+ * A board belongs to a thread, so a draft starts its thread first under the draft's reserved id
+ * and hands its composer over, as a first send would.
+ */
+export async function openDraftThreadBoard(draftId: DraftId): Promise<void> {
+  const session = useComposerDraftStore.getState().getDraftSession(draftId);
+  const threadRef = session?.promotedTo ?? (await draftThreadStarters.get(draftId)?.()) ?? null;
+  if (threadRef) openThreadBoard(threadRef);
 }
 
 export function useAgentBoardReveal(
