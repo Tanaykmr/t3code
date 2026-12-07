@@ -22,7 +22,11 @@ import {
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
-import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
+import {
+  clearComposerDraftsEnvironment,
+  DraftId,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
 import { useDraftEnvironmentRouting } from "./useDraftEnvironmentRouting";
 import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
@@ -230,7 +234,8 @@ function setup() {
     input,
     store,
     [Symbol.dispose]() {
-      store.clearDraftThread(draftId);
+      clearComposerDraftsEnvironment(a);
+      clearComposerDraftsEnvironment(b);
     },
   };
 }
