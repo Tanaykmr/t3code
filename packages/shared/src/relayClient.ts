@@ -1,6 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- FileSystem.remove cannot remove an empty directory nonrecursively.
-import { PRODUCT_NAME } from "./productBrand.ts";
 import * as NodeFSP from "node:fs/promises";
+import { PRODUCT_NAME } from "./productBrand.ts";
 import * as Cache from "effect/Cache";
 import * as Clock from "effect/Clock";
 import type {
