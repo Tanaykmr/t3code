@@ -17,7 +17,7 @@ import {
 
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { FORK_REPOSITORY_URL, PRODUCT_NAME } from "../packages/shared/src/productBrand.ts";
+import { FORK_REPOSITORY_URL, PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { clerkFrontendApiHostnameFromPublishableKey } from "@t3tools/shared/relayAuth";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import rootPackageJson from "../package.json" with { type: "json" };

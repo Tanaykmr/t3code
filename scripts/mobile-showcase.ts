@@ -17,7 +17,7 @@ import * as NodeURL from "node:url";
 
 import { PNG } from "pngjs";
 
-import { PRODUCT_NAME } from "../packages/shared/src/productBrand.ts";
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import showcaseConfig, {
   type ShowcaseAppearance,
   type ShowcaseAndroidDevice,
