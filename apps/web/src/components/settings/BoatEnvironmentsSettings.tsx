@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type BoatAction,
@@ -101,7 +102,7 @@ function useBoatLabels() {
   const stage: Record<NonNullable<BoatServer["operation"]>["stage"], string | null> = {
     queued: gt("Queued"),
     allocating: gt("Allocating a machine"),
-    bootstrapping: gt("Installing T3 Code"),
+    bootstrapping: gt("Installing {product}", { product: PRODUCT_NAME }),
     stopping: gt("Waiting for Boat to save the disk"),
     resuming: gt("Waking the machine"),
     deleting: gt("Purging data"),
@@ -113,14 +114,16 @@ function useBoatLabels() {
     "quota-exceeded": gt("Boat refused: plan limit or billing."),
     "provider-unavailable": gt("Boat did not answer. Try again."),
     "provider-rejected": gt("Boat rejected the request."),
-    "bootstrap-failed": gt("T3 Code could not start on the machine."),
+    "bootstrap-failed": gt("{product} could not start on the machine.", { product: PRODUCT_NAME }),
     "snapshot-expired": gt("The saved disk has expired."),
     "not-found": gt(
       "Boat could not locate this machine. Check the configured key’s access in Boat.",
     ),
     "unresolved-create": gt("Could not tell which machine Boat made. Check the Boat dashboard."),
     "machine-running": gt("Boat reports it running again. Stop it before deleting."),
-    "bootstrap-unavailable": gt("This server cannot set up T3 Code on a Boat machine yet."),
+    "bootstrap-unavailable": gt("This server cannot set up {product} on a Boat machine yet.", {
+      product: PRODUCT_NAME,
+    }),
   };
   const action: Record<BoatAction, string> = {
     stop: gt("Stop"),
@@ -184,8 +187,8 @@ function BoatRowView({
       const message =
         action === "forget"
           ? gt(
-              "Forget {name} from T3 Code? Confirm it has been deleted in Boat. Forgetting its record does not stop billing.",
-              { name: server.displayName },
+              "Forget {name} from {product}? Confirm it has been deleted in Boat. Forgetting its record does not stop billing.",
+              { product: PRODUCT_NAME, name: server.displayName },
             )
           : gt(
               "Permanently delete {name}? Its workspace, threads and files on Boat are purged. This cannot be undone.",
@@ -628,8 +631,8 @@ export function BoatCreateForm({ onCreated }: { readonly onCreated: () => void }
     return (
       <p className="text-sm text-muted-foreground">
         {gt(
-          "{environment} cannot set up T3 Code on a new Boat machine yet. Update it to a release that can.",
-          { environment: blocked.environment.label },
+          "{environment} cannot set up {product} on a new Boat machine yet. Update it to a release that can.",
+          { product: PRODUCT_NAME, environment: blocked.environment.label },
         )}
       </p>
     );

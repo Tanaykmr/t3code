@@ -63,7 +63,7 @@ export function ExcalidrawPanel({ threadRef }: { threadRef: ScopedThreadRef }) {
   if (config.environment.capabilities.boards !== true) {
     return (
       <div role="status" className="p-4 text-sm text-muted-foreground">
-        <T>Update this environment's T3 Code server to use boards.</T>
+        <T>Update this environment's server to use boards.</T>
       </div>
     );
   }

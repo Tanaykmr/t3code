@@ -2,9 +2,9 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
-import { PRIVACY_POLICY_URL } from "../../legalLinks";
+import { UPSTREAM_PRIVACY_POLICY_URL } from "../../legalLinks";
 import { CheckIcon } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import {
@@ -34,6 +34,7 @@ import {
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { resolvePastedPath } from "@t3tools/shared/path";
+import { LICENSE_URL, PRODUCT_NAME, TRADEMARK_POLICY_URL } from "@t3tools/shared/productBrand";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
@@ -2538,7 +2539,28 @@ export function AboutSettingsPanel() {
   const telemetryOff = managedTelemetryOffMessage(primaryPolicy, messages);
   return (
     <SettingsPageContainer>
-      <SettingsSection id="about" title={gt("App")}>
+      <SettingsSection id="about" title={PRODUCT_NAME}>
+        <div className="space-y-2 rounded-lg border border-border bg-muted/35 p-3 text-sm">
+          <p className="font-medium text-foreground">
+            <T>
+              <Var>{PRODUCT_NAME}</Var> is an unofficial fork of T3 Code. It is not affiliated with,
+              endorsed by, or maintained by T3 Tools, Inc.
+            </T>
+          </p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+            <a href={LICENSE_URL} target="_blank" rel="noreferrer noopener" className="underline">
+              <T>Source code license</T>
+            </a>
+            <a
+              href={TRADEMARK_POLICY_URL}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="underline"
+            >
+              <T>Upstream trademark policy</T>
+            </a>
+          </div>
+        </div>
         {primaryPolicy ? (
           <SettingsRow
             title={gt("Organization")}
@@ -2593,14 +2615,14 @@ export function AboutSettingsPanel() {
             desktopTelemetryDisabled()
               ? undefined
               : telemetryOff === undefined
-                ? gt(
-                    "How we handle your data, including the anonymous usage data T3 Code collects.",
-                  )
+                ? gt("Upstream information about privacy and anonymous usage data.")
                 : gt("How we handle your data. {telemetryOff}", { telemetryOff })
           }
           control={
             <Button
-              render={<a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer noopener" />}
+              render={
+                <a href={UPSTREAM_PRIVACY_POLICY_URL} target="_blank" rel="noreferrer noopener" />
+              }
               size="sm"
               variant="outline"
             >
@@ -2610,7 +2632,7 @@ export function AboutSettingsPanel() {
         />
         <SettingsRow
           {...setting("open-source-licenses")}
-          description={gt("Notices for dependencies, assets, and optional tools used by T3 Code.")}
+          description={gt("Notices for dependencies, assets, and optional tools used by the app.")}
           control={
             <Button
               render={<Link to="/settings/open-source-licenses" />}

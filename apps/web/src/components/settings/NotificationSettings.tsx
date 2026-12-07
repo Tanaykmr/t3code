@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
@@ -28,7 +29,8 @@ export function NotificationSettings() {
       description={
         permissionMessage ??
         gt(
-          "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while T3 Code is open.",
+          "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while {product} is open.",
+          { product: PRODUCT_NAME },
         )
       }
       control={

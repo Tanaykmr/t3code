@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { pipe } from "effect/Function";
@@ -751,7 +752,9 @@ export function AddEnvironmentDialog({
                     mode: "boat",
                     // oxlint-disable-next-line t3code/no-untranslated-copy -- Boat is a product name.
                     title: "Boat",
-                    description: gt("Create a cloud machine on Boat that runs its own T3 Code."),
+                    description: gt("Create a cloud machine on Boat that runs its own {product}.", {
+                      product: PRODUCT_NAME,
+                    }),
                     icon: <SailboatIcon aria-hidden className="size-4" />,
                   })
                 : null}

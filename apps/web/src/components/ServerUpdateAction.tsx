@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -222,8 +223,11 @@ export function ServerUpdatesAction({
         const confirmed =
           (await requestConfirmDialog(
             gt(
-              "Update the T3 Code desktop apps on {servers}? They will close and relaunch on those machines.",
-              { servers: desktopTargets.map((target) => target.serverLabel).join(", ") },
+              "Update the {product} desktop apps on {servers}? They will close and relaunch on those machines.",
+              {
+                product: PRODUCT_NAME,
+                servers: desktopTargets.map((target) => target.serverLabel).join(", "),
+              },
             ),
             { initialFocus: "confirm" },
           )) ?? true;
@@ -353,8 +357,8 @@ export function ServerUpdateAction({
       const confirmed =
         (await requestConfirmDialog(
           gt(
-            "Update the T3 Code desktop app that runs the {serverLabel}? It will close and relaunch on that machine.",
-            { serverLabel },
+            "Update the {product} desktop app that runs the {serverLabel}? It will close and relaunch on that machine.",
+            { product: PRODUCT_NAME, serverLabel },
           ),
           { initialFocus: "confirm" },
         )) ?? true;

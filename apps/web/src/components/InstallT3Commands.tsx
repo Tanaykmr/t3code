@@ -16,6 +16,9 @@ export function InstallT3Commands({
 }) {
   return (
     <div className={cn("space-y-2", className)}>
+      <p className="text-xs text-muted-foreground">
+        <T>Install the upstream T3 Code CLI for a compatible server.</T>
+      </p>
       <p className="text-xs text-muted-foreground">macOS, Linux</p>
       <CommandBlock command="curl -fsSL https://t3.codes/install.sh | sh" />
       <p className="text-xs text-muted-foreground">Windows (PowerShell)</p>

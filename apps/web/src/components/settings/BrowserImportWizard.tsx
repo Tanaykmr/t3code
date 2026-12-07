@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { PermissionChecklist, PermissionContinueButton } from "../permissions/PermissionChecklist";
 import { usePermissionStatus } from "../permissions/usePermissionStatus";
 import { browserImportFailureMessage } from "@t3tools/client-runtime/contract-labels";
@@ -282,14 +283,14 @@ function FullDiskAccessStep({
       <DialogHeader>
         <DialogTitle>
           <T>
-            Let T3 Code read <Var>{source.name}</Var>&rsquo;s cookies
+            Let <Var>{PRODUCT_NAME}</Var> read <Var>{source.name}</Var>&rsquo;s cookies
           </T>
         </DialogTitle>
         <DialogDescription>
           <T>
-            To import cookies from <Var>{source.name}</Var>, T3 Code needs Full Disk Access. Turn it
-            on in System Settings, then come back to finish the import. You can revoke it again once
-            the import is done.
+            To import cookies from <Var>{source.name}</Var>, <Var>{PRODUCT_NAME}</Var> needs Full
+            Disk Access. Turn it on in System Settings, then come back to finish the import. You can
+            revoke it again once the import is done.
           </T>
         </DialogDescription>
       </DialogHeader>
@@ -323,10 +324,12 @@ function FullDiskAccessStep({
           <p className="mt-3 text-xs text-muted-foreground">
             {stillRequired
               ? gt(
-                  "Access is still required. Quit and reopen T3 Code if you just allowed it, then retry the import.",
+                  "Access is still required. Quit and reopen {product} if you just allowed it, then retry the import.",
+                  { product: PRODUCT_NAME },
                 )
               : gt(
-                  "If access doesn't update after you allow it, quit and reopen T3 Code, then retry the import.",
+                  "If access doesn't update after you allow it, quit and reopen {product}, then retry the import.",
+                  { product: PRODUCT_NAME },
                 )}
           </p>
         ) : null}

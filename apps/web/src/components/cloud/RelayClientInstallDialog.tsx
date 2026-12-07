@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { DownloadIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useSyncExternalStore } from "react";
@@ -73,9 +74,13 @@ export function RelayClientInstallDialog() {
           </DialogTitle>
           <DialogDescription>
             {isInstalling
-              ? gt("T3 Code is preparing this environment for secure access through T3 Connect.")
+              ? gt(
+                  "{product} is preparing this environment for secure access through T3 Connect.",
+                  { product: PRODUCT_NAME },
+                )
               : gt(
-                  "T3 Code needs the relay client to make this environment available through T3 Connect.",
+                  "{product} needs the relay client to make this environment available through T3 Connect.",
+                  { product: PRODUCT_NAME },
                 )}
           </DialogDescription>
         </DialogHeader>
@@ -100,7 +105,9 @@ export function RelayClientInstallDialog() {
                 value={activeStepIndex + 1}
               />
               <p className="text-xs leading-relaxed text-muted-foreground">
-                <T>Keep T3 Code open while the relay client is installed.</T>
+                <T>
+                  Keep <Var>{PRODUCT_NAME}</Var> open while the relay client is installed.
+                </T>
               </p>
             </div>
           ) : (
@@ -110,7 +117,7 @@ export function RelayClientInstallDialog() {
               </p>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 <T>
-                  T3 Code will download and install version{" "}
+                  <Var>{PRODUCT_NAME}</Var> will download and install version{" "}
                   <Var>{view.status === "confirming" ? view.version : ""}</Var> locally.
                 </T>
               </p>

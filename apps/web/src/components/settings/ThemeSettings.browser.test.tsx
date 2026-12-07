@@ -30,7 +30,7 @@ describe("ThemeLibrary", () => {
     );
 
     expect(themeNames(screen.container)).toEqual([
-      "T3 Code",
+      "Talos",
       "Blueprint",
       "Blueprint Light",
       "Ember",
