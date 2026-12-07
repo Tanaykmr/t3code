@@ -8,6 +8,7 @@ import * as PubSub from "effect/PubSub";
 import { expect } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
+import { BoatGuestActivity, makeBoatGuestActivity } from "../boat/BoatGuestActivity.ts";
 import * as PreviewManager from "./Manager.ts";
 
 const DRAIN_LIMIT = 100;
@@ -35,6 +36,34 @@ const layer = PreviewManager.layer.pipe(
   Layer.provide(NodeCrypto.layer),
   Layer.provide(NodeServices.layer),
 );
+
+it.effect("keeps a Boat guest busy without any browser viewer until its tab closes", () => {
+  let monotonicMs = 0;
+  const activity = makeBoatGuestActivity(
+    { load: () => null, reserve: () => {}, release: () => {} },
+    () => monotonicMs,
+  );
+  return Effect.gen(function* () {
+    const manager = yield* PreviewManager.PreviewManager;
+    const reserve = {
+      kind: "reserve",
+      id: "00000000-0000-4000-8000-000000000001",
+      idleForMs: 100,
+    } as const;
+    activity.markReady();
+    const threadId = freshThreadId();
+    const { tabId } = yield* manager.open({ threadId });
+    monotonicMs += 1_000;
+    expect(yield* activity.report(reserve)).toMatchObject({ busy: true, reserved: false });
+    yield* manager.close({ threadId, tabId });
+    expect(yield* activity.report(reserve)).toMatchObject({ busy: false, reserved: false });
+    monotonicMs += 100;
+    expect(yield* activity.report(reserve)).toMatchObject({ reserved: true });
+    expect(yield* manager.open({ threadId }).pipe(Effect.flip)).toMatchObject({
+      _tag: "BoatGuestStoppingError",
+    });
+  }).pipe(Effect.provide(layer.pipe(Layer.provide(Layer.succeed(BoatGuestActivity, activity)))));
+});
 
 it.layer(layer)("PreviewManager", (it) => {
   it.effect("opens a session and emits opened with normalized URL", () =>

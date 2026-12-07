@@ -66,6 +66,24 @@ Use Boat REST v1 from the controller. The `boat` executable was absent on this m
 - **Delete once.** Show a separate purge confirmation naming the stopped target and the workspace and thread data at risk. Point users to existing migration or handoff before stopping if they need to retain work elsewhere. Persist intent and use Boat's required `X-Ascii-Confirm-Delete` header with the stored sandbox ID. Record the returned operation ID and poll to completion. If the reply is lost, retry only against that ID and binding. A 404 and an empty scoped inventory are ambiguous even when the key authenticates. Keep the record and its key in that case, including after deletion outside T3 or a lost delete reply. Boat documents that a 202 receipt means the sandbox is immediately unavailable. If Boat forbids reading purge status with an organization key, the stored receipt establishes removal from use while disk purge remains unconfirmed. Once removal is established, let each client remove its guest route and credentials, and retain provider cleanup evidence in the controller tombstone. Saved snapshots and forks have independent lifetimes. [Delete sandbox](https://docs.boat.dev/api/reference/sandboxes/permanently-delete-sandbox-data), [deletion status](https://docs.boat.dev/api/reference/account/get-deletion-operation), [thread migration](../user/thread-migration.md), [portable handoffs](../user/portable-handoffs.md)
 - **Reconcile and recover.** On startup and a bounded, jittered schedule, inspect active/pending records and sweep labeled inventory. Automatically request graceful stop for resources tied to failed or cancelled operations with proven ownership. Keep the stopped disk for manual recovery or explicit deletion. Show label matches with no durable owner record as possible orphans. Require an authorized human to inspect and adopt or clean them up. Never touch unlabeled, foreign, or ambiguously owned machines. Keep credentials and ownership bindings for outstanding cleanup or show how to finish it in the Boat dashboard. Provider TTL is the backstop if the controller or its credentials are gone. An external restart is surfaced with its new deadline, without silently removing it or starting another VM. [Provider auto-stop](https://docs.boat.dev/long-running-tasks/auto-stop)
 
+### On-demand power
+
+Wake is an explicit work intent, not a connection retry: selection, opening a project or thread for
+work, or submitting an action can wake an already-paired environment. Cached history and background
+subscriptions can't. The controller coalesces concurrent intents into its ordinary durable Resume
+operation for the same sandbox. Clients keep pending work until the same guest is Running and its
+authenticated connection is ready; they don't replay requests whose outcomes are ambiguous.
+
+The guest measures elapsed idle time on its own clock and sees active work independently of device
+connections. Clients can report recent interactive use over authenticated RPC, not timestamps.
+The controller observes activity through a private guest socket via Boat commands; a missing or
+incompatible report never authorizes a stop. Last activity on the row is an estimate for display
+only. An idle candidate goes through the existing Stop operation. Before sending it, the worker
+obtains a guest-side reservation for that durable request ID, excluding new work. A lost reply
+keeps that reservation fenced while reconciliation checks Boat. Disconnecting a client or
+restarting the controller does not erase the guest's active work or turn an old sample into
+permission to stop. Manual Stop and the provider's hard deadline are separate from this policy.
+
 ## UI, cost and rollout
 
 **Settings → Environments → Add environment → Boat** is the create path. Select an authorized controller if more than one is available, then name and size. Show the finite stop deadline, hourly list rate, and that stop interrupts work. Default proposal is Small with a one-hour wall-clock TTL. It is a deadline from create or resume. T3 runs its own harnesses and does not use Boat integrated prompts to extend it. A managed row shows state and stage, connection health, last provider observation, uptime or machine usage, cost estimate, deadline, and Stop, Resume or Delete as applicable. Show a retention warning for stopped disks (Boat documents at least 14 days for standard retention, with different behavior under zero retention) and use provider expiry data to disable Resume. Provide a Boat dashboard fallback when the controller is offline. [Auto-stop](https://docs.boat.dev/long-running-tasks/auto-stop), [pricing](https://docs.boat.dev/pricing), [retention](https://docs.boat.dev/data-retention)

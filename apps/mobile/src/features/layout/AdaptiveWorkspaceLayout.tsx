@@ -590,7 +590,7 @@ function AdaptiveWorkspaceLayoutContent(
       if (layout.variant === "medium") setPrimarySidebarVisible(false);
       const tab = workspaceTabOf(detail, appAtomRegistry.get(botByDmThreadKeyAtom));
       if (tab !== undefined) workspace?.dispatch({ type: "select", tab });
-      startOpeningDetail(detail);
+      startOpeningDetail(detail, true);
       navigation.dispatch(selectWorkspaceDetail(detail, sheet));
     });
   }

@@ -134,6 +134,7 @@ import Migration0120 from "./Migrations/120_BoatEnvironments.ts";
 import Migration0121 from "./Migrations/121_BoatEnvironmentName.ts";
 import Migration0122 from "./Migrations/122_BoatCleanupAccess.ts";
 import Migration0123 from "./Migrations/123_Boards.ts";
+import Migration0124 from "./Migrations/124_BoatIdlePolicy.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -260,6 +261,7 @@ const migrationEntries = [
   [121, "BoatEnvironmentName", Migration0121],
   [122, "BoatCleanupAccess", Migration0122],
   [123, "Boards", Migration0123],
+  [124, "BoatIdlePolicy", Migration0124],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -279,6 +281,7 @@ const legacyForkMigrations = [
   "BoatEnvironmentName",
   "BoatCleanupAccess",
   "Boards",
+  "BoatIdlePolicy",
 ];
 const FIRST_FORK_MIGRATION_ID = 112;
 

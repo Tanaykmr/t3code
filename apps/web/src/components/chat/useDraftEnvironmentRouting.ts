@@ -5,6 +5,7 @@ import { useLoadBalancedEnvironment } from "../../hooks/useLoadBalancedEnvironme
 import { useLogicalProjectEnvironments } from "../../hooks/useLogicalProjectEnvironments";
 import { useScratchProject } from "../../hooks/useScratchProject";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { requestBoatEnvironment } from "../../state/boat";
 import {
   type EnvironmentId,
   type ProviderDriverKind,
@@ -548,6 +549,9 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       return null;
     };
     const switchMachine = async () => {
+      const wake = requestBoatEnvironment(target.environmentId);
+      if (wake !== null && !(await wake)) return;
+      if (!readSwitchingDraft()) return;
       const triagePrompt = followsTriage ? await prepareTriagePrompt() : undefined;
       if (triagePrompt === null) return;
       const project =

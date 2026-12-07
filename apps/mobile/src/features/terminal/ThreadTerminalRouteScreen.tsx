@@ -1,4 +1,5 @@
 import * as Dialog from "../../components/ui/Dialog";
+import { beginBoatUse, noteBoatActivity, useBoatWakeLabel } from "../connection/boatUse";
 import { m } from "../../i18n/messages";
 import {
   AuthTerminalReadScope,
@@ -408,6 +409,7 @@ function ThreadTerminal(props: {
 }) {
   const { params, routeEnvironmentId, thread: selectedThread, terminalId } = props;
   const gt = useGT();
+  const wakingLabel = useBoatWakeLabel(selectedThread.environmentId);
   const messages = useMessages();
   const { selectedThreadProject, selectedEnvironmentConnection } = props.selection;
   const {
@@ -659,6 +661,7 @@ function ThreadTerminal(props: {
     ) {
       return false;
     }
+    noteBoatActivity(selectedThread.environmentId);
 
     const result = await writeTerminal({
       environmentId: selectedThread.environmentId,
@@ -851,7 +854,7 @@ function ThreadTerminal(props: {
   };
   const handleRetryEnvironment = () => {
     if (routeEnvironmentId !== null) {
-      void retryEnvironment(routeEnvironmentId);
+      if (!beginBoatUse(routeEnvironmentId)) void retryEnvironment(routeEnvironmentId);
     }
   };
 
@@ -911,6 +914,9 @@ function ThreadTerminal(props: {
       <ScreenContent>
         <View
           className="flex-1"
+          onTouchStart={() => {
+            if (navigation.isFocused()) noteBoatActivity(selectedThread.environmentId);
+          }}
           style={{
             backgroundColor:
               Platform.OS === "android"
@@ -921,7 +927,9 @@ function ThreadTerminal(props: {
             paddingBottom: Platform.OS === "android" && !isKeyboardVisible ? insets.bottom : 0,
           }}
         >
-          {!isEnvironmentReady ? (
+          {wakingLabel ? (
+            <LoadingScreen message={wakingLabel} embedded />
+          ) : !isEnvironmentReady ? (
             <EnvironmentConnectionNotice
               environmentLabel={
                 environment.presentation?.entry.target.label ??

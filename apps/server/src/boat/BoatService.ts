@@ -2,6 +2,7 @@
 // operation row; one worker per machine runs them in order, so a phone may disconnect as soon as
 // a request is accepted and a restart picks up where it stopped.
 import {
+  BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS,
   type BoatAccountStatus,
   boatAllowedActions,
   type BoatCreateInput,
@@ -18,10 +19,11 @@ import {
   type BoatOperationReceipt,
   type BoatOperationStage,
   type BoatRate,
-  type BoatRequestId,
+  BoatRequestId,
   BoatServer,
   type BoatSetApiKeyInput,
   type BoatSetApiKeyResult,
+  type BoatSetIdleTimeoutInput,
   type BoatSnapshot,
   BoatUsageSample,
   type EnvironmentId,
@@ -40,6 +42,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import type * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { telemetryChannel } from "../config.ts";
@@ -51,6 +54,7 @@ import {
   BoatApiError,
   type BoatBootstrapError,
   BoatGuestBootstrap,
+  type BoatGuestIdleFence,
   type BoatKey,
   type BoatSandbox,
   isLiveState,
@@ -70,6 +74,7 @@ const POLL_INTERVAL = "3 seconds";
 /** About ten minutes of polling before an operation waits for the next reconcile. */
 const POLL_ATTEMPTS = 200;
 const CLEANUP_ACCESS = { lookup: 1, stop: 2, delete: 4, retention: 8 } as const;
+const IDLE_STOP_PAYLOAD = "idle-stop";
 
 // Boat's published list prices on the date below; usage samples carry Boat's own figures.
 const RATES: ReadonlyArray<BoatRate> = [
@@ -83,6 +88,8 @@ interface ServerRow {
   readonly display_name: string;
   readonly size: BoatCreateInput["size"];
   readonly ttl_seconds: number;
+  readonly idle_timeout_seconds: BoatSetIdleTimeoutInput["idleTimeoutSeconds"];
+  readonly last_activity_at: string | null;
   readonly lifecycle: BoatLifecycle;
   readonly sandbox_id: string | null;
   readonly guest_environment_id: string | null;
@@ -124,6 +131,7 @@ const decodeServer = Schema.decodeUnknownOption(BoatServer);
 const ACKNOWLEDGED = "acknowledged";
 const NO_ALLOCATION = "no-allocation";
 const CREATE_SENT_AT = "create-sent-at:";
+const IDLE_FENCING = "idle-fencing";
 const SENDING = "sending:";
 const SENT = "stop:";
 const isBoatError = Schema.is(BoatError);
@@ -235,8 +243,16 @@ const providerUnavailable = () =>
   new BoatError({ code: "provider-unavailable", message: "Could not reach Boat." });
 
 /** Request payloads compared on a repeated request ID; fixed field order keeps them stable. */
-const createPayload = (input: BoatCreateInput) =>
-  [input.displayName, input.size, String(input.ttlSeconds)].join("\u0000");
+const idleTimeoutForCreate = (input: BoatCreateInput) =>
+  input.idleTimeoutSeconds === undefined
+    ? BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS
+    : input.idleTimeoutSeconds;
+const createPayload = (input: BoatCreateInput) => {
+  const fields = [input.displayName, input.size, String(input.ttlSeconds)];
+  const idleTimeout = idleTimeoutForCreate(input);
+  if (idleTimeout !== BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS) fields.push(String(idleTimeout));
+  return fields.join("\u0000");
+};
 
 export class BoatService extends Context.Service<
   BoatService,
@@ -245,6 +261,8 @@ export class BoatService extends Context.Service<
     readonly create: (input: BoatCreateInput) => Effect.Effect<BoatOperationReceipt, BoatError>;
     readonly stop: (input: BoatLifecycleInput) => Effect.Effect<BoatOperationReceipt, BoatError>;
     readonly resume: (input: BoatLifecycleInput) => Effect.Effect<BoatOperationReceipt, BoatError>;
+    readonly wake: (input: BoatLifecycleInput) => Effect.Effect<void, BoatError>;
+    readonly setIdleTimeout: (input: BoatSetIdleTimeoutInput) => Effect.Effect<void, BoatError>;
     readonly delete: (input: BoatLifecycleInput) => Effect.Effect<BoatOperationReceipt, BoatError>;
     readonly forget: (input: BoatForgetInput) => Effect.Effect<void, BoatError>;
     /** A one-time credential for the guest, only for the caller; never stored or published. */
@@ -261,6 +279,7 @@ export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const api = yield* BoatApi;
   const bootstrap = yield* BoatGuestBootstrap;
+  const random = yield* SecureRandom.SecureRandom;
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const controllerId = yield* (yield* ServerEnvironment).getEnvironmentId;
   const scope = yield* Effect.scope;
@@ -336,6 +355,8 @@ export const make = Effect.gen(function* () {
         displayName: row.display_name,
         size: row.size,
         ttlSeconds: row.ttl_seconds,
+        idleTimeoutSeconds: row.idle_timeout_seconds,
+        lastActivityAt: row.last_activity_at,
         lifecycle: row.lifecycle,
         operation:
           operation === undefined
@@ -679,6 +700,39 @@ export const make = Effect.gen(function* () {
     (effect) => effect.pipe(Effect.orElseSucceed(() => false)),
   );
 
+  const guestActivity = Effect.fn("BoatService.guestActivity")(function* (
+    key: BoatKey,
+    sandboxId: string,
+    fallback: Option.Option<BoatKey>,
+    fence?: BoatGuestIdleFence,
+  ) {
+    const activity = yield* bootstrap.activity(key, sandboxId, fence);
+    if (activity === null && Option.isSome(fallback))
+      return yield* bootstrap.activity(fallback.value, sandboxId, fence);
+    return activity;
+  });
+
+  const clearPriorIdleFence = Effect.fn("BoatService.clearPriorIdleFence")(function* (
+    key: BoatKey,
+    server: ServerRow,
+    sandboxId: string,
+    fallback = Option.none<BoatKey>(),
+    resumedBy?: BoatRequestId,
+  ) {
+    const [priorStop] = yield* sql<Pick<OperationRow, "request_id">>`
+      SELECT request_id FROM boat_operations
+      WHERE managed_id = ${server.managed_id} AND kind = 'stop'
+        AND payload_json = ${IDLE_STOP_PAYLOAD} AND stage = 'completed'
+        AND provider_operation_id IS NOT NULL
+      ORDER BY rowid DESC LIMIT 1
+    `;
+    // A warm resume can retain /run. Clear only the settled stop's own reservation.
+    const release = priorStop === undefined ? resumedBy : BoatRequestId.make(priorStop.request_id);
+    if (release === undefined) return true;
+    const result = yield* guestActivity(key, sandboxId, fallback, { release });
+    return priorStop === undefined || result !== null;
+  });
+
   const bootstrapGuest = Effect.fn("BoatService.bootstrapGuest")(function* (
     key: BoatKey,
     op: OperationRow,
@@ -691,6 +745,17 @@ export const make = Effect.gen(function* () {
       sandboxId,
       expected: server.guest_environment_id as EnvironmentId | null,
     });
+    if (
+      op.kind === "resume" &&
+      !(yield* clearPriorIdleFence(
+        key,
+        server,
+        sandboxId,
+        Option.none(),
+        BoatRequestId.make(op.request_id),
+      ))
+    )
+      return false;
     yield* setServer(server.managed_id, {
       guest_environment_id: guest.environmentId,
       origin: guest.origin,
@@ -706,6 +771,7 @@ export const make = Effect.gen(function* () {
     `;
     yield* publish;
     yield* updateUsage(key, server.managed_id, sandboxId);
+    return true;
   });
 
   const allocationLabels = (managedId: string) => ({
@@ -943,10 +1009,21 @@ export const make = Effect.gen(function* () {
     // is the stop ID Boat showed before sending ("" when none) and <ours> may be "" if Boat
     // answered without one.
     const marker = op.provider_operation_id ?? "";
+    const idleStop = op.payload_json === IDLE_STOP_PAYLOAD;
+    const idleFenceId = BoatRequestId.make(op.request_id);
+    const releaseIdleFence = guestActivity(key, sandboxId, fallback, { release: idleFenceId });
+    const uncertainSend = marker.startsWith(SENDING);
+    const leaveRunning = setServer(server.managed_id, { lifecycle: "running" }).pipe(
+      Effect.as(true),
+    );
     const sentEarlier = marker.startsWith(SENT);
     const [ourPart = "", beforePart = ""] = sentEarlier ? marker.slice(SENT.length).split("|") : [];
     let ourStopId = sentEarlier ? ourPart || null : null;
-    let before = sentEarlier ? beforePart || null : marker.slice(SENDING.length) || null;
+    let before = sentEarlier
+      ? beforePart || null
+      : uncertainSend
+        ? marker.slice(SENDING.length) || null
+        : null;
     const record = (id: string | null) =>
       setStage(op.request_id, "stopping", {
         provider_operation_id: `${SENT}${id ?? ""}|${before ?? ""}`,
@@ -970,7 +1047,7 @@ export const make = Effect.gen(function* () {
     yield* observe(server.managed_id, seen);
     // A stop newer than the one seen before sending is ours (a lost reply, or an ID-less answer).
     const newer = seen.stopId !== null && seen.stopId !== before;
-    if ((marker.startsWith(SENDING) || (sentEarlier && ourStopId === null)) && newer) {
+    if ((uncertainSend || (sentEarlier && ourStopId === null)) && newer) {
       ourStopId = seen.stopId;
       yield* record(ourStopId);
     }
@@ -982,16 +1059,63 @@ export const make = Effect.gen(function* () {
         // Boat is already stopping it; another send would only coalesce into that stop.
         ourStopId = seen.stopId;
         yield* record(ourStopId);
-      } else if (seen.state !== "archived") {
-        yield* checkStopRetention(key, server, generation, fallback);
+      } else if (seen.state !== "archived" && (!idleStop || isLiveState(seen.state))) {
+        const retention = yield* checkStopRetention(key, server, generation, fallback).pipe(
+          Effect.result,
+        );
+        if (retention._tag === "Failure") {
+          if (idleStop && uncertainSend) return false;
+          if (idleStop && marker === IDLE_FENCING && (yield* releaseIdleFence) === null)
+            return false;
+          return yield* retention.failure;
+        }
+        if (idleStop) {
+          const policy = yield* readServer(server.managed_id);
+          const timeout = policy?.idle_timeout_seconds ?? null;
+          if (timeout === null && !uncertainSend) {
+            if (marker === IDLE_FENCING && (yield* releaseIdleFence) === null) return false;
+            return yield* leaveRunning;
+          }
+          if (!uncertainSend)
+            yield* setStage(op.request_id, "stopping", { provider_operation_id: IDLE_FENCING });
+          // Re-check on every possible send, including after a controller crash or lost Boat reply.
+          // The guest's reservation excludes new work until Boat stops it or this operation releases it.
+          const activity = yield* guestActivity(key, sandboxId, fallback, {
+            reserve: idleFenceId,
+            minimumIdleMs: (timeout ?? BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS) * 1000,
+          });
+          if (activity === null) return false;
+          if (!activity.reserved) return yield* leaveRunning;
+          if (activity.busy) return false;
+          if (!uncertainSend) {
+            const currentPolicy = (yield* readServer(server.managed_id))?.idle_timeout_seconds;
+            if (timeout !== currentPolicy) {
+              if ((yield* releaseIdleFence) === null) return false;
+              return yield* leaveRunning;
+            }
+          }
+        }
         before = seen.stopId;
         yield* setStage(op.request_id, "stopping", {
           provider_operation_id: SENDING + (before ?? ""),
         });
         // Sent once per pass: a lost reply leaves the operation pending for the next look.
-        ourStopId = yield* refuseForbidden(
-          requestStop(key, sandboxId, server, generation, fallback),
+        const outcome = yield* requestStop(key, sandboxId, server, generation, fallback).pipe(
+          Effect.result,
         );
+        if (outcome._tag === "Failure") {
+          const error = outcome.failure;
+          // A timeout or retryable error can hide an accepted stop. Do not re-admit work until
+          // that stop is known not to be in flight.
+          if (idleStop) {
+            if (uncertainSend || (error._tag === "BoatApiError" && isTransient(error)))
+              return false;
+            if ((yield* releaseIdleFence) === null) return false;
+            return yield* new OperationRefused({ code: "provider-rejected" });
+          }
+          return yield* refuseForbidden(Effect.fail(error));
+        }
+        ourStopId = outcome.success;
         yield* record(ourStopId);
       }
     }
@@ -1005,7 +1129,10 @@ export const make = Effect.gen(function* () {
         sandbox.stopId !== null &&
         sandbox.stopId !== ourStopId &&
         sandbox.stopId !== before);
-    if (overtaken(seen)) return yield* new OperationRefused({ code: "provider-rejected" });
+    if (overtaken(seen)) {
+      if (idleStop && (yield* releaseIdleFence) === null) return false;
+      return yield* new OperationRefused({ code: "provider-rejected" });
+    }
     const archived = yield* pollUntil(
       key,
       server.managed_id,
@@ -1015,6 +1142,7 @@ export const make = Effect.gen(function* () {
     );
     if (Option.isNone(archived)) return false;
     if (archived.value.state !== "archived") {
+      if (idleStop && (yield* releaseIdleFence) === null) return false;
       return yield* new OperationRefused({ code: "provider-rejected" });
     }
     yield* setServer(server.managed_id, { lifecycle: "stopped" });
@@ -1129,8 +1257,7 @@ export const make = Effect.gen(function* () {
     // This build cannot verify a guest. Nothing proves this controller woke it (it may have been
     // started from Boat's dashboard), so refuse without a cleanup stop; the row shows it live.
     if (!bootstrap.available) return yield* new OperationRefused({ code: "bootstrap-unavailable" });
-    yield* bootstrapGuest(key, op, server, sandboxId);
-    return true;
+    return yield* bootstrapGuest(key, op, server, sandboxId);
   });
 
   const runDelete = Effect.fn("BoatService.runDelete")(function* (
@@ -1507,8 +1634,8 @@ export const make = Effect.gen(function* () {
               const managedId = BoatManagedId.make(`boat_${input.requestId}`);
               const now = yield* nowIso;
               yield* sql`
-                INSERT INTO boat_servers (managed_id, account_id, display_name, size, ttl_seconds, lifecycle, retention, created_at, boat_environment)
-                VALUES (${managedId}, ${account.account_id}, ${input.displayName}, ${input.size}, ${input.ttlSeconds}, 'provisioning', 'unknown', ${now}, ${account.boat_environment})
+                INSERT INTO boat_servers (managed_id, account_id, display_name, size, ttl_seconds, idle_timeout_seconds, lifecycle, retention, created_at, boat_environment)
+                VALUES (${managedId}, ${account.account_id}, ${input.displayName}, ${input.size}, ${input.ttlSeconds}, ${idleTimeoutForCreate(input)}, 'provisioning', 'unknown', ${now}, ${account.boat_environment})
               `;
               yield* insertOperation(input.requestId, managedId, "create", payload, now);
               return { managedId, requestId: input.requestId, kind: "create" as const };
@@ -1554,6 +1681,86 @@ export const make = Effect.gen(function* () {
         }).pipe(sql.withTransaction),
       );
     });
+
+  const resume = lifecycleCommand("resume");
+  const wake = Effect.fn("BoatService.wake")(function* (input: BoatLifecycleInput) {
+    yield* resume(input).pipe(
+      Effect.catchIf(
+        (error) => error.code === "invalid-state",
+        (error) =>
+          persistence(readServer(input.managedId)).pipe(
+            Effect.flatMap((row) =>
+              row?.lifecycle === "running" || row?.lifecycle === "provisioning"
+                ? Effect.void
+                : Effect.fail(error),
+            ),
+          ),
+      ),
+    );
+  });
+
+  const setIdleTimeout = Effect.fn("BoatService.setIdleTimeout")(function* (
+    input: BoatSetIdleTimeoutInput,
+  ) {
+    const changed = yield* persistence(sql`
+      UPDATE boat_servers SET idle_timeout_seconds = ${input.idleTimeoutSeconds}
+      WHERE managed_id = ${input.managedId} AND deleted_at IS NULL
+      RETURNING managed_id
+    `);
+    if (changed.length === 0)
+      return yield* fail("not-found", "This Boat machine no longer exists.");
+    yield* publish;
+  });
+
+  const refreshActivity = Effect.fn("BoatService.refreshActivity")(function* (
+    key: BoatKey,
+    fallback: Option.Option<BoatKey>,
+    server: ServerRow,
+    sandboxId: string,
+    notify: Effect.Effect<void>,
+  ) {
+    const activity = yield* guestActivity(key, sandboxId, fallback);
+    if (activity === null) return;
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const observedActivityAt = Math.max(0, now - activity.idleForMs);
+    const previous = server.last_activity_at === null ? NaN : Date.parse(server.last_activity_at);
+    if (!Number.isFinite(previous) || Math.abs(observedActivityAt - previous) >= 5000) {
+      yield* setServer(
+        server.managed_id,
+        { last_activity_at: DateTime.formatIso(DateTime.makeUnsafe(observedActivityAt)) },
+        notify,
+      );
+    }
+    const timeout = server.idle_timeout_seconds;
+    if (timeout === null || activity.busy || activity.idleForMs < timeout * 1000) return;
+    const queued = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const current = yield* readServer(server.managed_id);
+        if (
+          current?.lifecycle !== "running" ||
+          current.idle_timeout_seconds !== timeout ||
+          (yield* nextPending(server.managed_id)) !== null
+        ) {
+          return false;
+        }
+        yield* insertOperation(
+          BoatRequestId.make(yield* random.uuidV4()),
+          server.managed_id,
+          "stop",
+          IDLE_STOP_PAYLOAD,
+          yield* nowIso,
+        );
+        yield* sql`
+          UPDATE boat_servers SET lifecycle = 'stopping' WHERE managed_id = ${server.managed_id}
+        `;
+        return true;
+      }),
+    );
+    if (queued) {
+      yield* notify;
+      yield* kick(server.managed_id);
+    }
+  });
 
   const setApiKey = Effect.fn("BoatService.setApiKey")(function* (input: BoatSetApiKeyInput) {
     return yield* accountLock.withPermits(1)(replaceApiKey(input));
@@ -1863,7 +2070,11 @@ export const make = Effect.gen(function* () {
         }
       } else if (server.lifecycle === "stopped" && isLiveState(seen.state)) {
         // Restarted outside T3; show it with its new deadline rather than hiding it.
+        if (!(yield* clearPriorIdleFence(key, server, sandboxId, fallback))) return false;
         yield* setServer(server.managed_id, { lifecycle: "running" }, notify);
+      }
+      if (server.lifecycle === "running" && isLiveState(seen.state)) {
+        yield* refreshActivity(key, fallback, server, sandboxId, notify);
       }
       if (server.lifecycle === "running" || isLiveState(seen.state)) {
         return yield* updateUsage(key, server.managed_id, server.sandbox_id, notify);
@@ -1949,7 +2160,9 @@ export const make = Effect.gen(function* () {
     snapshots: SubscriptionRef.changes(snapshotRef),
     create,
     stop: lifecycleCommand("stop"),
-    resume: lifecycleCommand("resume"),
+    resume,
+    wake,
+    setIdleTimeout,
     delete: lifecycleCommand("delete"),
     forget,
     pair,
@@ -1981,7 +2194,8 @@ const layerProvider = Layer.unwrap(
         Config.withDefault(false),
         Effect.orElseSucceed(() => false),
       ));
-    if (fake) return makeFakeBoat({ latency: Effect.sleep("1500 millis") }).layer;
+    if (fake)
+      return makeFakeBoat({ latency: Effect.sleep("1500 millis"), trackActivity: true }).layer;
     return BOAT_GUEST_RELEASE === null
       ? Layer.merge(BoatHttpApi.layer, BoatHttpApi.layerBootstrapUnavailable)
       : BoatGuest.layer(BOAT_GUEST_RELEASE).pipe(Layer.provideMerge(BoatHttpApi.layer));

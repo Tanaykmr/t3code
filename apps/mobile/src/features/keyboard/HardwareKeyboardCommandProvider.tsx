@@ -1,4 +1,6 @@
 import { StackActions, useNavigation } from "@react-navigation/native";
+import { EnvironmentId } from "@t3tools/contracts";
+import { beginBoatUse } from "../connection/boatUse";
 import { msg, useMessages } from "gt-react-native";
 import { Platform } from "react-native";
 import { resolveThreadReferenceCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -182,7 +184,16 @@ export function HardwareKeyboardCommandProvider({
         navigation.navigate("ThreadFiles", thread);
       }
       if (command === "terminal" && !/\/terminal(?:\/|$)/.test(pathname)) {
-        navigation.navigate("ThreadTerminal", thread);
+        const wake = beginBoatUse(EnvironmentId.make(thread.environmentId));
+        if (!wake) navigation.navigate("ThreadTerminal", thread);
+        else {
+          const state = navigation.getState();
+          void wake.then((ready) => {
+            if (ready && navigation.getState() === state && navigation.isFocused()) {
+              navigation.navigate("ThreadTerminal", thread);
+            }
+          });
+        }
       }
       if (command === "review" && !/\/review(?:\/|$)/.test(pathname)) {
         navigation.navigate("ThreadReview", thread);

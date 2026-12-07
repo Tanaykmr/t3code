@@ -46,6 +46,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-search";
 import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
+import { requestBoatEnvironment } from "../state/boat";
 import {
   threadRuntimeCanArchive,
   type EnvironmentThreadShell,
@@ -1506,7 +1507,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return mapping;
   })();
 
-  const navigateToThread = (threadRef: ScopedThreadRef) => {
+  const navigateToThread = (threadRef: ScopedThreadRef, wakeBoat = true) => {
+    if (wakeBoat) void requestBoatEnvironment(threadRef.environmentId);
     if (useThreadSelectionStore.getState().selectedThreadKeys.size > 0) {
       clearSelection();
     }
@@ -1669,9 +1671,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) ?? null);
     const nextThread = nextCardKey ? threadByKeyRef.current.get(nextCardKey) : null;
     return nextThread
-      ? () => navigateToThread(scopeThreadRef(nextThread.environmentId, nextThread.id))
+      ? () => navigateToThread(scopeThreadRef(nextThread.environmentId, nextThread.id), false)
       : shell
-        ? () => void handleNewThread(scopeProjectRef(shell.environmentId, shell.projectId))
+        ? () =>
+            void handleNewThread(scopeProjectRef(shell.environmentId, shell.projectId), {
+              wakeBoat: false,
+            })
         : () => void router.navigate({ to: "/" });
   };
 
@@ -3133,6 +3138,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       eventDetails.cancel();
                       toggleProjectScopeKey(item.value);
                     } else {
+                      const project = projectGroupByScopeKey.get(item.value);
+                      if (project) void requestBoatEnvironment(project.environmentId);
                       setProjectScopeKeys([item.value]);
                     }
                   }}

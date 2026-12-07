@@ -5,6 +5,7 @@ import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { useNowMinuteMs } from "../../lib/clock";
 import { m, type MessageResolver } from "../../i18n/messages";
 import * as Dialog from "../../components/ui/Dialog";
+import { beginBoatUse } from "../connection/boatUse";
 import React, { useRef, useState } from "react";
 
 import type {
@@ -200,7 +201,10 @@ type NewTaskFlowContextValue = {
     readonly kind: "missing" | "pickProject";
   } | null;
   readonly selectEnvironment: (environmentId: EnvironmentId) => void;
-  readonly switchEnvironment: (environmentId: EnvironmentId) => Promise<boolean>;
+  readonly switchEnvironment: (
+    environmentId: EnvironmentId,
+    canContinue?: () => boolean,
+  ) => Promise<boolean>;
   readonly switchingToEnvironmentId: EnvironmentId | null;
   readonly setSelectedModelKey: (
     key: string | null,
@@ -628,7 +632,21 @@ export function NewTaskFlowProvider(
     null,
   );
   const latestSwitchRef = useRef<object | null>(null);
-  const switchEnvironment = async (environmentId: EnvironmentId): Promise<boolean> => {
+  const switchEnvironment = async (
+    environmentId: EnvironmentId,
+    canContinue?: () => boolean,
+  ): Promise<boolean> => {
+    const wake = beginBoatUse(environmentId);
+    if (wake) {
+      const request = {};
+      latestSwitchRef.current = request;
+      setSwitchingToEnvironmentId(environmentId);
+      const ready = await wake;
+      if (latestSwitchRef.current !== request) return false;
+      latestSwitchRef.current = null;
+      setSwitchingToEnvironmentId(null);
+      if (!ready || canContinue?.() === false) return false;
+    }
     if (environmentId === selectedEnvironmentId) {
       latestSwitchRef.current = null;
       setSwitchingToEnvironmentId(null);

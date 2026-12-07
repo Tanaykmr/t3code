@@ -16,8 +16,10 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { useEnvironments } from "../../state/environments";
+import { formatDateTimeTimestamp } from "../../timestampFormat";
 
 const mocks = vi.hoisted(() => ({
+  lastActivityAt: "2026-11-29T13:24:00.000Z",
   environments: [] as Array<{
     environmentId: EnvironmentId;
     label: string;
@@ -32,6 +34,7 @@ const mocks = vi.hoisted(() => ({
       }) => Promise<AtomCommandResult<BoatOperationReceipt, Error>>
     >(),
   setKey: vi.fn(),
+  setIdleTimeout: vi.fn(),
   forget: vi.fn(),
   remove: vi.fn(),
 }));
@@ -52,6 +55,7 @@ vi.mock(import("../../state/session"), async (original) => {
     },
     useEnvironmentsWithScope: (environments) =>
       new Set(environments.map(({ environmentId }) => environmentId)),
+    useEnvironmentScope: () => true,
   };
 });
 
@@ -100,11 +104,19 @@ vi.mock(import("../../state/server"), async (original) => {
         lifecycle: "running",
         observedPower: "running",
         autoStopAt: "2026-11-30T00:00:00.000Z",
+        idleTimeoutSeconds: 900,
+        lastActivityAt: mocks.lastActivityAt,
       },
     ],
   };
   const live = Atom.make(AsyncResult.success(running));
   const outage = Atom.make(AsyncResult.success({ ...running, providerStale: true }));
+  const idleOff = Atom.make(
+    AsyncResult.success({
+      ...running,
+      servers: running.servers.map((server) => ({ ...server, idleTimeoutSeconds: null })),
+    }),
+  );
   return {
     ...actual,
     serverEnvironment: {
@@ -116,7 +128,9 @@ vi.mock(import("../../state/server"), async (original) => {
             ? outage
             : environmentId === "controller-running"
               ? live
-              : snapshot,
+              : environmentId === "controller-idle-off"
+                ? idleOff
+                : snapshot,
     },
   };
 });
@@ -128,9 +142,11 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
       ? mocks.forget
       : options.label === "boat set api key"
         ? mocks.setKey
-        : options.label === "boat delete"
-          ? mocks.remove
-          : mocks.create) as never,
+        : options.label === "boat idle timeout"
+          ? mocks.setIdleTimeout
+          : options.label === "boat delete"
+            ? mocks.remove
+            : mocks.create) as never,
 }));
 
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
@@ -193,6 +209,54 @@ it("warns that automatic stop can discard the workspace before and after creatio
   expect(billing.element().textContent).not.toContain("keeps the disk");
 });
 
+it("shows a machine's idle policy and lets its owner switch idle stopping off", async () => {
+  const environmentId = EnvironmentId.make("controller-running");
+  mocks.environments = [
+    {
+      environmentId,
+      label: "Owner",
+      serverConfig: { boatEnvironments: true },
+      connection: { phase: "connected" },
+    },
+  ];
+  mocks.setIdleTimeout.mockReset().mockResolvedValue(AsyncResult.success(undefined));
+  await using screen = await render(
+    <RegistryProvider>
+      <BoatSettings />
+    </RegistryProvider>,
+  );
+  const timeout = screen.getByRole("combobox", { name: "Idle timeout for Old machine" });
+  const status = screen.getByText(/Stops when idle after 15 min/);
+  await expect.element(status).toBeVisible();
+  expect(status.element().textContent).toContain(
+    `Last activity: ${formatDateTimeTimestamp(mocks.lastActivityAt, "locale")}`,
+  );
+  await expect.element(timeout).toHaveValue("900");
+  await timeout.selectOptions("off");
+  expect(mocks.setIdleTimeout).toHaveBeenCalledExactlyOnceWith({
+    environmentId,
+    input: { managedId: BoatManagedId.make("old-machine"), idleTimeoutSeconds: null },
+  });
+});
+
+it("shows that idle stopping is off without displaying an idle deadline", async () => {
+  mocks.environments = [
+    {
+      environmentId: EnvironmentId.make("controller-idle-off"),
+      label: "Owner",
+      serverConfig: { boatEnvironments: true },
+      connection: { phase: "connected" },
+    },
+  ];
+  await using screen = await render(
+    <RegistryProvider>
+      <BoatSettings />
+    </RegistryProvider>,
+  );
+  await expect.element(screen.getByText(/Idle stop is off/)).toBeVisible();
+  expect(screen.getByText(/Stops when idle after/).query()).toBeNull();
+});
+
 it("requires confirmation before forgetting a Boat record locally", async () => {
   const environmentId = EnvironmentId.make("controller-recovery");
   mocks.environments = [
@@ -210,6 +274,9 @@ it("requires confirmation before forgetting a Boat record locally", async () => 
       <ConfirmDialogHost />
     </RegistryProvider>,
   );
+  expect(
+    screen.getByText(/Idle stop is off|Stops when idle after|Last activity:/).query(),
+  ).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Forget record" }));
   const dialog = page.getByRole("alertdialog");
   await expect.element(dialog).toBeVisible();
@@ -334,12 +401,16 @@ it("retries an unanswered Boat create with the same request ID on its original c
   );
   await using screen = await render(form());
   const submit = screen.getByRole("button", { name: "Create machine" });
+  const idleTimeout = screen.getByRole("combobox", { name: "Idle timeout", exact: true });
+  await expect.element(idleTimeout).toHaveValue("900");
+  await idleTimeout.selectOptions("off");
   await userEvent.fill(screen.getByRole("textbox", { name: "Name" }), "Scratch");
   await userEvent.click(submit);
   await expect.element(submit).toBeEnabled();
   expect(mocks.create).toHaveBeenCalledOnce();
   const [request] = mocks.create.mock.calls[0]!;
   expect(request.environmentId).toBe(owner);
+  expect(request.input.idleTimeoutSeconds).toBeNull();
 
   await screen.rerender(<></>);
   mocks.environments = controllers.map((controller) =>

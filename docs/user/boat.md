@@ -1,8 +1,8 @@
 # Boat machines
 
 Boat machines are throwaway cloud computers from [Boat](https://boat.dev) that run their own copy of
-T3 Code. Create one when you want agents working somewhere other than your own computer, then stop
-or delete it when you are done. You pay Boat per second while a machine runs.
+T3 Code. Create one when you want agents working somewhere other than your own computer. It can
+stop when idle and wake when you use it again. You pay Boat per second while a machine runs.
 
 ## Set up
 
@@ -15,9 +15,9 @@ or delete it when you are done. You pay Boat per second while a machine runs.
 
 ## Create and connect
 
-Choose **Add environment → Boat**, give the machine a name, pick a size and a stop deadline, and
-choose **Create machine**. The row under **Boat machines** shows progress: Boat allocates the machine,
-then T3 Code installs and starts itself there, which takes a few minutes.
+Choose **Add environment → Boat**, give the machine a name, pick a size, an idle timeout and a hard
+stop deadline, and choose **Create machine**. The row under **Boat machines** shows progress: Boat
+allocates the machine, then T3 Code installs and starts itself there.
 
 The device that pressed Create connects on its own once the machine is running, as long as it stays
 open. Any other device, or the same one later, uses **Connect** on the machine's row. The new
@@ -25,10 +25,18 @@ environment then shows up in the environment picker, so you can open or clone a 
 start threads as usual. Each device connects separately; a code that is never used expires after
 five minutes.
 
-## Stop, resume and delete
+## Wake, stop and delete
 
-- **Stop** saves the disk and ends billing for machine time. Running agents and terminals on it are
-  interrupted. Boat also stops the machine by itself at the deadline you picked.
+- Selecting a paired Boat environment, opening a project or thread for work, sending a message, or
+  starting a terminal wakes a stopped machine. Reading cached history on its own doesn't. While
+  **Waking…** is shown, a send waits for the same guest to reconnect before going through.
+- A Boat machine stops after 15 minutes of inactivity by default. Change the timeout or choose
+  **Off** on its row, which also shows the last reported activity. An agent turn, an open terminal
+  or browser session, or recent interaction from a connected device keeps it from stopping early.
+  Close terminal and browser sessions you no longer need; leaving one open keeps the machine busy.
+  A machine still running an older guest uses its hard deadline until it next resumes on an update.
+- **Stop** saves the disk and ends billing for machine time. Manual Stop and Boat's hard deadline
+  can interrupt running work. The deadline still applies even with idle stop set to **Off**.
 - **Resume** starts the same machine again with your projects, threads and files, and devices that
   were connected reconnect.
 - **Delete** permanently erases the machine and everything on it.

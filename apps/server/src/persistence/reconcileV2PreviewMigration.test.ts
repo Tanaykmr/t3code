@@ -103,6 +103,7 @@ describe("V2 preview upgrade", () => {
         [121, "BoatEnvironmentName"],
         [122, "BoatCleanupAccess"],
         [123, "Boards"],
+        [124, "BoatIdlePolicy"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -249,6 +250,7 @@ describe("V2 preview upgrade", () => {
         [121, "BoatEnvironmentName"],
         [122, "BoatCleanupAccess"],
         [123, "Boards"],
+        [124, "BoatIdlePolicy"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

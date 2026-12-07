@@ -11,6 +11,7 @@ import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setu
 import { AppBar } from "../../components/ui/AppBar";
 import {
   StackActions,
+  useFocusEffect,
   useNavigation,
   useRoute,
   type StaticScreenProps,
@@ -18,6 +19,7 @@ import {
 import {
   createContext,
   use,
+  useCallback,
   useEffect,
   useEffectEvent,
   useRef,
@@ -62,6 +64,7 @@ import { useThreadShell } from "../../state/entities";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
+import { beginBoatUse, useBoatWakeLabel, useIsBoatGuest } from "../connection/boatUse";
 import {
   useRemoteConnections,
   useRemoteConnectionStatus,
@@ -164,11 +167,15 @@ function ThreadRouteFallbackLayout(props: { readonly children: ReactNode }) {
   );
 }
 
-function OpeningThreadLoadingScreen() {
+function OpeningThreadLoadingScreen(props: { readonly message?: string } = {}) {
   const gt = useGT();
   return (
     <ThreadRouteFallbackLayout>
-      <LoadingScreen message={gt("Opening thread…")} messagePlacement="above-spinner" embedded />
+      <LoadingScreen
+        message={props.message ?? gt("Opening thread…")}
+        messagePlacement="above-spinner"
+        embedded
+      />
     </ThreadRouteFallbackLayout>
   );
 }
@@ -266,6 +273,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   const environmentIdRaw = firstRouteParam(params.environmentId);
   const threadIdRaw = firstRouteParam(params.threadId);
   const environmentId = environmentIdRaw ? EnvironmentId.make(environmentIdRaw) : null;
+  const wakingLabel = useBoatWakeLabel(environmentId);
   const routeEnvironmentRuntime = useRemoteEnvironmentRuntime(environmentId);
   const routeEnvironmentShellState = useEnvironmentShellReadiness(environmentId);
   const { onReconnectEnvironment } = useRemoteConnections();
@@ -315,6 +323,10 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     );
   }
 
+  if (wakingLabel !== null) {
+    return withInspectorHeader(<OpeningThreadLoadingScreen message={wakingLabel} />);
+  }
+
   const stillHydrating = threadRouteIsHydrating({
     isLoadingConnections: !connectionsReady,
     environmentRegistered: routeEnvironmentRuntime !== null,
@@ -354,7 +366,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
       }
       onAction={() => {
         if (routeEnvironmentRuntime !== null) {
-          onReconnectEnvironment(environmentId);
+          if (!beginBoatUse(environmentId)) onReconnectEnvironment(environmentId);
           return;
         }
         openSettings(navigation, "SettingsEnvironments");
@@ -393,6 +405,8 @@ function ThreadRouteContent(
     selectedThread?.environmentId ?? null,
     AuthTerminalOperateScope,
   );
+  const boatEnvironment = useIsBoatGuest(selectedThread?.environmentId ?? null);
+  const wakingLabel = useBoatWakeLabel(selectedThread?.environmentId ?? null);
   const selectedThreadDetailState = props.selectedThreadDetailState;
   const selectedThreadDetail = Option.getOrNull(selectedThreadDetailState.data);
   const { selectedThreadCwd } = useSelectedThreadWorktree();
@@ -467,6 +481,15 @@ function ThreadRouteContent(
     };
   })();
   const navigation = useNavigation();
+  const terminalWakePending = useRef<object | null>(null);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        terminalWakePending.current = null;
+      },
+      [],
+    ),
+  );
   const selectDetail = useSelectWorkspaceDetail();
   const openPullRequest = useOpenPullRequest();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack, "merge thread back");
@@ -589,7 +612,7 @@ function ThreadRouteContent(
     if (!environmentId) {
       return;
     }
-    onReconnectEnvironment(environmentId);
+    if (!beginBoatUse(environmentId)) onReconnectEnvironment(environmentId);
   };
 
   const gitActionProgressTarget = {
@@ -735,15 +758,30 @@ function ThreadRouteContent(
     }
   };
 
-  const handleOpenTerminal = (nextTerminalId?: string | null) => {
+  const canWakeTerminal = boatEnvironment && routeConnectionState !== "connected";
+  const waitForTerminalGuest = async (id: EnvironmentId) => {
+    if (terminalWakePending.current) return false;
+    const wake = beginBoatUse(id);
+    if (!wake) return true;
+    const request = {};
+    terminalWakePending.current = request;
+    const ready = await wake;
+    if (terminalWakePending.current !== request) return false;
+    terminalWakePending.current = null;
+    return ready && navigation.isFocused();
+  };
+
+  const handleOpenTerminal = async (nextTerminalId?: string | null) => {
     if (
       !selectedThread ||
       !selectedThreadProject?.workspaceRoot ||
-      (!readEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope) &&
+      (!canWakeTerminal &&
+        !readEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope) &&
         !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope))
     ) {
       return;
     }
+    if (!(await waitForTerminalGuest(selectedThread.environmentId))) return;
 
     void navigation.navigate("ThreadTerminal", {
       environmentId: String(selectedThread.environmentId),
@@ -752,7 +790,7 @@ function ThreadRouteContent(
     });
   };
 
-  const handleOpenNewTerminal = () => {
+  const handleOpenNewTerminal = async () => {
     if (
       !selectedThread ||
       !selectedThreadProject?.workspaceRoot ||
@@ -760,6 +798,7 @@ function ThreadRouteContent(
     ) {
       return;
     }
+    if (!(await waitForTerminalGuest(selectedThread.environmentId))) return;
 
     const nextId = nextOpenTerminalId({
       listedTerminalIds: terminalMenuSessions.map((session) => session.terminalId),
@@ -783,6 +822,7 @@ function ThreadRouteContent(
     ) {
       return;
     }
+    if (!(await waitForTerminalGuest(selectedThread.environmentId))) return;
 
     const targetTerminalId = resolveProjectScriptTerminalId({
       existingTerminalIds: terminalMenuSessions.map((session) => session.terminalId),
@@ -841,7 +881,8 @@ function ThreadRouteContent(
     gitStatus: gitStatus.data,
     gitOperationLabel: gitState.gitOperationLabel,
     canOpenTerminal:
-      Boolean(selectedThreadProject?.workspaceRoot) && (canReadTerminal || canOperateTerminal),
+      Boolean(selectedThreadProject?.workspaceRoot) &&
+      (canWakeTerminal || canReadTerminal || canOperateTerminal),
     canOperateTerminal,
     canOpenFiles: Boolean(selectedThreadProject?.workspaceRoot),
     projectScripts: selectedThreadProject
@@ -1019,10 +1060,11 @@ function ThreadRouteContent(
     selectedThread === null ? "" : scopedThreadKey(selectedThread.environmentId, selectedThread.id),
     connectionStatusLabel !== null ? connectionStatusLabel : threadSyncLabel,
   );
+  const statusLabel = wakingLabel ?? threadStatusLabel;
   const inspectorHeader = props.inspectorPresentation ? (
     <ThreadInspectorHeader
       title={activeBot?.name ?? selectedThread?.title ?? gt("Thread")}
-      subtitle={threadStatusLabel ?? undefined}
+      subtitle={statusLabel ?? undefined}
       {...props.inspectorPresentation}
     />
   ) : null;
@@ -1070,9 +1112,10 @@ function ThreadRouteContent(
               title={activeBot?.name ?? selectedThread.title}
               subtitle={
                 activeBot
-                  ? ((connectionRetrying && !awaitingApproval ? null : threadStatusLabel) ??
-                    activeBot.title)
-                  : (threadStatusLabel ?? headerSubtitle)
+                  ? ((connectionRetrying && !awaitingApproval && !wakingLabel
+                      ? null
+                      : statusLabel) ?? activeBot.title)
+                  : (statusLabel ?? headerSubtitle)
               }
               botChat={botChat}
               gitControls={threadGitControlProps}

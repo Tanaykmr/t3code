@@ -1,4 +1,5 @@
 import { useComposerAttachmentActions } from "./use-composer-attachment-actions";
+import { beginBoatUse, rememberBoatSendIntent } from "../features/connection/boatUse";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Effect from "effect/Effect";
 import * as Dialog from "../components/ui/Dialog";
@@ -626,6 +627,7 @@ export function useThreadComposerState(input: {
       hasAttachmentsOrContext: boolean,
     ) => Promise<boolean | "responded">,
     onWillEnqueue?: () => void,
+    canContinueBoatSend?: () => boolean,
   ) => {
     if (
       selectedThreadShell &&
@@ -845,26 +847,33 @@ export function useThreadComposerState(input: {
       return null;
     }
 
+    const draftMatches = () => {
+      const current = getComposerDraftSnapshot(threadKey);
+      return (
+        !appAtomRegistry.get(composerContextImportsAtom)[threadKey] &&
+        current.text === draft.text &&
+        JSON.stringify(current.context) === JSON.stringify(draft.context) &&
+        JSON.stringify(current.modelSelection) === JSON.stringify(draft.modelSelection) &&
+        current.runtimeMode === draft.runtimeMode &&
+        current.interactionMode === draft.interactionMode &&
+        current.attachments.length === attachments.length &&
+        current.attachments.every((attachment, index) => attachment.id === attachments[index]?.id)
+      );
+    };
+    const wakingBoat = beginBoatUse(thread.environmentId);
+    if (
+      wakingBoat &&
+      (!(await wakingBoat) || canContinueBoatSend?.() === false || !draftMatches())
+    ) {
+      return null;
+    }
+
     if (beforeDispatch !== undefined) {
       const response = await beforeDispatch(
         text,
         attachments.length > 0 || draft.context !== undefined,
       );
-      if (!response) return null;
-      // A context paste still landing, or any draft or settings change while approvals were
-      // declined, means this snapshot is no longer what the user sent.
-      if (appAtomRegistry.get(composerContextImportsAtom)[threadKey]) return null;
-      const current = getComposerDraftSnapshot(threadKey);
-      if (
-        current.text !== draft.text ||
-        JSON.stringify(current.context) !== JSON.stringify(draft.context) ||
-        JSON.stringify(current.modelSelection) !== JSON.stringify(draft.modelSelection) ||
-        current.runtimeMode !== draft.runtimeMode ||
-        current.interactionMode !== draft.interactionMode ||
-        current.attachments.length !== attachments.length ||
-        current.attachments.some((attachment, index) => attachment.id !== attachments[index]?.id)
-      )
-        return null;
+      if (!response || !draftMatches()) return null;
       if (response === "responded") {
         clearComposerDraftContent(threadKey);
         return null;
@@ -900,6 +909,9 @@ export function useThreadComposerState(input: {
       appAtomRegistry.get(fullHistoryThreadKeysAtom)[threadKey] !== true &&
       resumeCompactionTokens(modelSelection, text, metadata.createdAt) !== null;
     const messageId = MessageId.make(metadata.messageId);
+    if (canContinueBoatSend) {
+      rememberBoatSendIntent(thread.environmentId, messageId, canContinueBoatSend);
+    }
     onWillEnqueue?.();
     clearThreadComposerError(threadKey);
     const enqueuePromise = enqueueThreadOutboxMessage({

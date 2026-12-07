@@ -18,6 +18,15 @@ export const BoatRequestId = TrimmedNonEmptyString.check(
 ).pipe(Schema.brand("BoatRequestId"));
 export type BoatRequestId = typeof BoatRequestId.Type;
 
+export class BoatGuestStoppingError extends Schema.TaggedError<BoatGuestStoppingError>()(
+  "BoatGuestStoppingError",
+  {},
+) {
+  override get message() {
+    return "This Boat environment is preparing to stop. Reconnect and retry.";
+  }
+}
+
 export const BoatMachineSize = Schema.Literals(["small", "default"]);
 export type BoatMachineSize = typeof BoatMachineSize.Type;
 
@@ -27,6 +36,15 @@ const BOAT_MAX_TTL_SECONDS = 24 * 60 * 60;
 export const BoatTtlSeconds = Schema.Int.check(
   Schema.isBetween({ minimum: BOAT_MIN_TTL_SECONDS, maximum: BOAT_MAX_TTL_SECONDS }),
 );
+
+export const BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS = 15 * 60;
+export const BOAT_IDLE_CHOICES_SECONDS = [
+  5 * 60,
+  BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS,
+  30 * 60,
+  60 * 60,
+] as const;
+export const BoatIdleTimeout = Schema.NullOr(Schema.Literals(BOAT_IDLE_CHOICES_SECONDS));
 
 export const BoatLifecycle = Schema.Literals([
   "provisioning",
@@ -101,6 +119,8 @@ export const BoatServer = Schema.Struct({
   displayName: TrimmedNonEmptyString,
   size: BoatMachineSize,
   ttlSeconds: Schema.Int,
+  idleTimeoutSeconds: Schema.optionalKey(BoatIdleTimeout),
+  lastActivityAt: Schema.optionalKey(Schema.NullOr(IsoDateTime)),
   lifecycle: BoatLifecycle,
   /** The latest operation, kept after it settles so a failure stays visible. */
   operation: Schema.NullOr(BoatOperation),
@@ -157,8 +177,15 @@ export const BoatCreateInput = Schema.Struct({
   displayName: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
   size: BoatMachineSize,
   ttlSeconds: BoatTtlSeconds,
+  idleTimeoutSeconds: Schema.optionalKey(BoatIdleTimeout),
 });
 export type BoatCreateInput = typeof BoatCreateInput.Type;
+
+export const BoatSetIdleTimeoutInput = Schema.Struct({
+  managedId: BoatManagedId,
+  idleTimeoutSeconds: BoatIdleTimeout,
+});
+export type BoatSetIdleTimeoutInput = typeof BoatSetIdleTimeoutInput.Type;
 
 export const BoatLifecycleInput = Schema.Struct({
   requestId: BoatRequestId,

@@ -7,29 +7,52 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
-const { setKey, confirm } = vi.hoisted(() => ({
+const { setKey, setIdle, sendRequest, alert, confirm, selectDefault } = vi.hoisted(() => ({
   setKey: vi.fn(),
+  setIdle: vi.fn(),
+  sendRequest: vi.fn(),
+  alert: vi.fn(),
+  selectDefault: { value: false },
   confirm: vi.fn<(request: { message?: string; onConfirm: () => void }) => void>(({ onConfirm }) =>
     onConfirm(),
   ),
 }));
 
 vi.mock("react-native", () => ({
-  Pressable: ({ children }: { children: ReactNode }) => <button>{children}</button>,
+  Pressable: ({ children, onPress }: { children: ReactNode; onPress?: () => void }) => (
+    <button onClick={onPress}>{children}</button>
+  ),
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children, numberOfLines }: { children: ReactNode; numberOfLines?: number }) => (
     <span data-number-of-lines={numberOfLines}>{children}</span>
   ),
-  AppTextInput: ({ value }: { value: string }) => <input readOnly value={value} />,
+  AppTextInput: ({
+    value,
+    onChangeText,
+  }: {
+    value: string;
+    onChangeText: (value: string) => void;
+  }) => <input value={value} onInput={(event) => onChangeText(event.currentTarget.value)} />,
 }));
 vi.mock("../../components/ui/Button", () => ({
-  Button: ({ label, onPress }: { label: string; onPress: () => void }) => (
-    <button onClick={onPress}>{label}</button>
+  Button: ({
+    label,
+    onPress,
+    disabled,
+  }: {
+    label: string;
+    onPress: () => void;
+    disabled?: boolean;
+  }) => (
+    <button onClick={onPress} disabled={disabled}>
+      {label}
+    </button>
   ),
 }));
 vi.mock("../../components/ui/Dialog", () => ({
+  alert,
   confirm,
 }));
 vi.mock("../../components/ui/SecretTextInput", () => ({
@@ -42,18 +65,43 @@ vi.mock("../../components/ui/SecretTextInput", () => ({
     />
   ),
 }));
-vi.mock("../../components/ui/SegmentedControl", () => ({}));
+vi.mock("../../components/ui/SegmentedControl", () => ({
+  SegmentedControl: ({
+    options,
+    selected,
+    onSelect,
+  }: {
+    options: ReadonlyArray<{ value: string | number; label: string }>;
+    selected: string | number;
+    onSelect: (value: string | number) => void;
+  }) =>
+    options.map(({ value, label }) => (
+      <button key={value} aria-pressed={value === selected} onClick={() => onSelect(value)}>
+        {label}
+      </button>
+    )),
+}));
 vi.mock("../settings/components/SettingsSection", () => ({
   SettingsSection: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("../../connection/onboarding", () => ({ connectPairingCode: {} }));
 vi.mock("../../lib/clock", () => ({ useNowMinuteMs: () => 0 }));
-vi.mock("../../lib/uuid", () => ({}));
+vi.mock("../../lib/uuid", () => ({ uuidv4: () => "00000000-0000-4000-8000-000000000013" }));
 vi.mock("./boatPendingRequests", () => ({
   get boatCreateJournal() {
     return journal;
   },
-  selectBoatCreateController: () => undefined,
+  selectBoatCreateController: (
+    entries: ReadonlyArray<{ environment: { environmentId: EnvironmentId } }>,
+    _id: EnvironmentId | null,
+    pending: SavedBoatCreate | null,
+  ) =>
+    pending === null
+      ? selectDefault.value
+        ? entries[0]
+        : undefined
+      : entries.find((entry) => entry.environment.environmentId === pending.environmentId),
+  sendBoatRequest: sendRequest,
 }));
 vi.mock("../../state/atom-registry", () => ({
   appAtomRegistry: { get: () => privateRoute },
@@ -75,9 +123,11 @@ vi.mock("../../state/session", () => ({
   useEnvironmentsWithScope: () => new Set([environmentId]),
 }));
 vi.mock("../../state/server", () => ({
-  serverEnvironment: { boatLive: () => snapshotAtom },
+  serverEnvironment: { boatLive: () => snapshotAtom, setBoatIdleTimeout: "set-idle" },
 }));
-vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => setKey }));
+vi.mock("../../state/use-atom-command", () => ({
+  useAtomCommand: (command: unknown) => (command === "set-idle" ? setIdle : setKey),
+}));
 
 import { BoatCreateSection, BoatMachinesSection, useBoatControllers } from "./BoatMachines";
 
@@ -166,6 +216,8 @@ it.each([false, true])("warns about automatic stop when providerStale is %s", (p
     } else {
       expect(element.textContent).toContain("Stops in 30 min");
     }
+    expect(element.textContent).not.toContain("Stops when idle");
+    expect(element.textContent).not.toContain("Last active");
     const retentionWarning = Array.from(element.querySelectorAll("span")).find((node) =>
       node.textContent?.includes("Boat may discard the workspace at automatic stop"),
     );
@@ -174,6 +226,124 @@ it.each([false, true])("warns about automatic stop when providerStale is %s", (p
     act(() => root.unmount());
   }
 });
+
+it.each([false, true])(
+  "creates with the server default or an explicit Off setting (%s)",
+  async (off) => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    selectDefault.value = true;
+    sendRequest.mockClear().mockResolvedValue({ ok: false, error: null });
+    const element = document.createElement("div");
+    const root = createRoot(element);
+    const button = (label: string) =>
+      Array.from(element.querySelectorAll("button")).find((node) => node.textContent === label)!;
+    try {
+      await act(async () =>
+        root.render(
+          <RegistryProvider>
+            <BoatCreateSection onCreated={() => {}} />
+          </RegistryProvider>,
+        ),
+      );
+      expect(button("15 min").getAttribute("aria-pressed")).toBe("true");
+      act(() => {
+        const name = element.querySelector<HTMLInputElement>("input")!;
+        name.value = "Scratch";
+        name.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      if (off) act(() => button("Off").click());
+      await act(async () => button("Create machine").click());
+      expect(sendRequest).toHaveBeenCalledTimes(1);
+      const request = sendRequest.mock.lastCall?.[0];
+      expect(request.input.displayName).toBe("Scratch");
+      if (off) expect(request.input.idleTimeoutSeconds).toBeNull();
+      else expect(request.input).not.toHaveProperty("idleTimeoutSeconds");
+    } finally {
+      act(() => root.unmount());
+      selectDefault.value = false;
+    }
+  },
+);
+
+it.each([null, 900] as const)(
+  "shows and edits idle timeout (%s) without waking the machine",
+  async (idleTimeoutSeconds) => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    alert.mockClear();
+    setIdle.mockClear().mockResolvedValue(AsyncResult.success(undefined));
+    const managedId = BoatManagedId.make("stopped_machine");
+    const lastActivityAt = "2026-12-07T16:35:00.000Z";
+    const controllerSnapshot: BoatSnapshot = {
+      account: { status: "configured", label: "Boat" },
+      rates: [],
+      servers: [
+        {
+          managedId,
+          displayName: "Sleeping machine",
+          size: "small",
+          ttlSeconds: 3600,
+          lifecycle: "stopped",
+          operation: null,
+          sandboxId: "bx_22222222",
+          guestEnvironmentId: null,
+          origin: null,
+          observedPower: "stopped",
+          observedAt: null,
+          autoStopAt: null,
+          retention: "unknown",
+          usage: null,
+          createdAt: "2026-12-07T00:00:00.000Z",
+          lastStartedAt: null,
+          lastStoppedAt: null,
+          idleTimeoutSeconds,
+          lastActivityAt,
+        },
+      ],
+    };
+    const element = document.createElement("div");
+    const root = createRoot(element);
+    const button = (label: string) =>
+      Array.from(element.querySelectorAll("button")).find((node) =>
+        node.textContent?.includes(label),
+      )!;
+    try {
+      act(() =>
+        root.render(
+          <RegistryProvider>
+            <BoatSettings controllerSnapshot={controllerSnapshot} />
+          </RegistryProvider>,
+        ),
+      );
+      expect(button("Sleeping machine").textContent).toContain(
+        idleTimeoutSeconds === null ? "Idle stop is off" : "Stops when idle after 15 min",
+      );
+      const localTime = new Intl.DateTimeFormat("en", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(Date.parse(lastActivityAt));
+      expect(button("Sleeping machine").textContent).toContain(`Last active ${localTime}`);
+      act(() => button("Sleeping machine").click());
+      const edit = alert.mock.lastCall?.[2].find(
+        ({ text }: { text: string }) => text === "Idle timeout",
+      );
+      act(() => edit.onPress());
+      const idleOption = Array.from(element.querySelectorAll("button")).find(
+        (node) => node.textContent === (idleTimeoutSeconds === null ? "Off" : "15 min"),
+      );
+      expect(idleOption?.getAttribute("aria-pressed")).toBe("true");
+      const fiveMinutes = Array.from(element.querySelectorAll("button")).find(
+        (node) => node.textContent === "5 min",
+      );
+      await act(async () => fiveMinutes!.click());
+      expect(setIdle).toHaveBeenCalledExactlyOnceWith({
+        environmentId,
+        input: { managedId, idleTimeoutSeconds: 300 },
+      });
+    } finally {
+      act(() => root.unmount());
+    }
+  },
+);
 
 it("requires confirmation to discard a create for the removed controller", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

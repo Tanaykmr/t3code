@@ -45,6 +45,14 @@ describe("RPC authorization scopes", () => {
     expect(new Set(Object.keys(RPC_REQUIRED_SCOPES))).toEqual(new Set(WsRpcGroup.requests.keys()));
   });
 
+  it("allows an authenticated reader to record Boat guest presence without lifecycle access", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.boatPresence)).toBe(AuthOrchestrationReadScope);
+    expect(requiredScopeForRpcMethod(WS_METHODS.boatWake)).toBe(AuthEnvironmentMaintainScope);
+    expect(requiredScopeForRpcMethod(WS_METHODS.boatSetIdleTimeout)).toBe(
+      AuthEnvironmentMaintainScope,
+    );
+  });
+
   it("keeps webhook delivery logs, which hold request bodies, behind operate scope", () => {
     for (const method of [
       WS_METHODS.scheduledTasksListWebhookDeliveries,

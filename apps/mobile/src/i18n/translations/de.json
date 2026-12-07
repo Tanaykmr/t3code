@@ -5877,5 +5877,16 @@
   "0e5a64d21655b51d": "Um einen Skill ausdrücklich zu verwenden, beginne deine Nachricht mit {command}.",
   "ddfbde0a22e9460f": "Skill-Beschreibung (optional)",
   "e8c274230ef8799d": "Der letzte Lauf blieb still",
-  "d00926ed83d2efda": "Verbindung zu {name} nicht möglich"
+  "d00926ed83d2efda": "Verbindung zu {name} nicht möglich",
+  "f6400b3599353e62": "Leerlauf-Timeout",
+  "874249a1962865f1": "{minutes} Min.",
+  "ef9ab25a0ce34cac": "Aus",
+  "7d414ead5f6ee811": "Stoppt nach dieser Zeit ohne Aktivität. Bei erneuter Nutzung startet die Maschine wieder.",
+  "8ed376876e867a8f": "{name} konnte nicht gestartet werden",
+  "d14fe1c6a1688dea": "Prüfe die Verbindung zum Boat-Controller und versuche es erneut.",
+  "5a3bdfafd693bf88": "{name} wird gestartet…",
+  "dc4ecb439c4a0b18": "Die Boat-Maschine wird gestoppt. Starte sie und versuche erneut zu senden.",
+  "d3a277baaab98e0b": "Stoppt nach {minutes} Min. Inaktivität",
+  "d6292bb5e9eb3ae3": "Leerlaufstopp ist ausgeschaltet",
+  "49f8b89db6c4d8dd": "Zuletzt aktiv: {time}"
 }

@@ -16,6 +16,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
 
@@ -52,6 +53,7 @@ function setup(
     Layer.provideMerge(
       Layer.mergeAll(
         fakeLayer,
+        SecureRandom.layerWebCrypto,
         SqlitePersistence.layerMemory,
         Layer.mock(ServerSecretStore.ServerSecretStore)({
           get: (name) => Effect.sync(() => Option.fromNullishOr(secrets.get(name))),
@@ -262,6 +264,162 @@ describe("Boat MCP lifecycle", () => {
 });
 
 describe("BoatService", () => {
+  it.effect("coalesces simultaneous wake requests into one resume of the same guest", () => {
+    const { layer, fake } = setup();
+    return Effect.gen(function* () {
+      const boat = yield* BoatService.BoatService;
+      yield* configure;
+      const { managedId } = yield* createSmall;
+      yield* settle;
+      const before = yield* server(managedId);
+      yield* boat.stop({ requestId: requestId(), managedId });
+      yield* settle;
+      const requests = Array.from({ length: 8 }, () => ({ requestId: requestId(), managedId }));
+      yield* Effect.forEach(requests, boat.wake, { concurrency: "unbounded" });
+      yield* settle;
+      yield* boat.wake(requests[0]!);
+      expect(fake.calls.filter((call) => call === "create")).toHaveLength(1);
+      expect(fake.calls.filter((call) => call === "resume")).toHaveLength(1);
+      expect(yield* server(managedId)).toMatchObject({
+        lifecycle: "running",
+        guestEnvironmentId: before?.guestEnvironmentId,
+        sandboxId: before?.sandboxId,
+      });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("keeps busy work and stops only after the configured idle interval", () => {
+    const { layer, fake } = setup();
+    return Effect.gen(function* () {
+      const boat = yield* BoatService.BoatService;
+      yield* configure;
+      const { managedId } = yield* createSmall;
+      yield* settle;
+      const sandboxId = (yield* server(managedId))?.sandboxId ?? "";
+      yield* TestClock.adjust("20 minutes");
+      expect((yield* server(managedId))?.idleTimeoutSeconds).toBe(900);
+      fake.setActivity(sandboxId, { busy: true, idleForMs: 20 * 60_000 });
+      yield* settle;
+      fake.setActivity(sandboxId, { busy: false, idleForMs: 299_999 });
+      yield* boat.setIdleTimeout({ managedId, idleTimeoutSeconds: 300 });
+      yield* settle;
+      expect(yield* server(managedId)).toMatchObject({
+        lifecycle: "running",
+        idleTimeoutSeconds: 300,
+        lastActivityAt: expect.any(String),
+      });
+      expect(fake.calls).not.toContain("stop");
+      fake.setActivity(sandboxId, { busy: false, idleForMs: 300_000 });
+      yield* settle;
+      yield* settle;
+      expect(yield* server(managedId)).toMatchObject({
+        lifecycle: "stopped",
+        retention: "available",
+      });
+      expect(fake.calls.filter((call) => call === "stop")).toHaveLength(1);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("releases only the completed idle-stop fence on a warm resume", () => {
+    const { layer, fake } = setup({ warmResume: true });
+    return Effect.gen(function* () {
+      const boat = yield* BoatService.BoatService;
+      yield* configure;
+      const { managedId } = yield* createSmall;
+      yield* settle;
+      const sandboxId = (yield* server(managedId))?.sandboxId ?? "";
+      fake.setActivity(sandboxId, { busy: false, idleForMs: 15 * 60_000 });
+      yield* settle;
+      yield* settle;
+      expect(yield* server(managedId)).toMatchObject({
+        lifecycle: "stopped",
+        operation: { requestId: fake.sandboxes.get(sandboxId)?.idleReservation },
+      });
+      fake.setActivity(sandboxId, { busy: false, idleForMs: 0 });
+      yield* boat.wake({ requestId: requestId(), managedId });
+      yield* settle;
+      expect((yield* server(managedId))?.lifecycle).toBe("running");
+      expect(fake.sandboxes.get(sandboxId)?.idleReservation).toBeUndefined();
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("leaves Boat's hard deadline in force even with idle stop off and a busy guest", () => {
+    const { layer, fake } = setup();
+    return Effect.gen(function* () {
+      const boat = yield* BoatService.BoatService;
+      yield* configure;
+      const { managedId } = yield* boat.create({
+        requestId: requestId(),
+        displayName: "Scratch",
+        size: "small",
+        ttlSeconds: 3600,
+        idleTimeoutSeconds: null,
+      });
+      yield* settle;
+      const before = yield* server(managedId);
+      const sandboxId = before?.sandboxId ?? "";
+      fake.setActivity(sandboxId, { busy: false, idleForMs: 50 * 60_000 });
+      yield* settle;
+      expect(yield* server(managedId)).toMatchObject({
+        lifecycle: "running",
+        idleTimeoutSeconds: null,
+        autoStopAt: before?.autoStopAt,
+      });
+      fake.setActivity(sandboxId, { busy: true, idleForMs: 0 });
+      fake.archiveExternally(sandboxId, Date.parse(before?.autoStopAt ?? ""));
+      yield* settle;
+      expect((yield* server(managedId))?.lifecycle).toBe("stopped");
+      expect(fake.calls).not.toContain("stop");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("recovers an idle stop with a lost provider reply after a controller restart", () =>
+    Effect.gen(function* () {
+      const stopReachedBoat = yield* Deferred.make<void>();
+      const { layer, fake } = setup({}, (api) => ({
+        ...api,
+        stop: (key, sandboxId) =>
+          api
+            .stop(key, sandboxId)
+            .pipe(Effect.tapError(() => Deferred.succeed(stopReachedBoat, undefined))),
+      }));
+      yield* Effect.gen(function* () {
+        const managedId = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const first = yield* BoatService.make;
+            yield* first.setApiKey({ apiKey: FAKE_BOAT_KEY });
+            const { managedId } = yield* first.create({
+              requestId: requestId(),
+              displayName: "Scratch",
+              size: "small",
+              ttlSeconds: 3600,
+            });
+            yield* first.reconcile;
+            const sandboxId = [...fake.sandboxes.keys()][0] ?? "";
+            yield* TestClock.adjust("15 minutes");
+            fake.setActivity(sandboxId, { busy: false, idleForMs: 15 * 60_000 });
+            fake.loseNextResponse("stop");
+            yield* first.reconcile;
+            yield* Deferred.await(stopReachedBoat);
+            return managedId;
+          }),
+        );
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const restarted = yield* BoatService.make;
+            yield* restarted.reconcile;
+            const current = Option.getOrThrow(yield* Stream.runHead(restarted.snapshots));
+            expect(current.servers.find((item) => item.managedId === managedId)).toMatchObject({
+              lifecycle: "stopped",
+              operation: { kind: "stop", stage: "completed" },
+            });
+          }),
+        );
+        expect(fake.calls.filter((call) => call === "stop")).toHaveLength(1);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
   it.effect("stores only a key Boat accepts and shows its account, never the key", () => {
     const { layer, secrets } = setup();
     return Effect.gen(function* () {

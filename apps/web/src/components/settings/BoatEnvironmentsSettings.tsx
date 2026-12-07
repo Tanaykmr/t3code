@@ -1,9 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   type BoatAction,
+  boatIdleTimeoutSeconds,
   boatKeyRouteIsPrivate,
   boatOffersKeySetup,
   boatRequestAnswered,
+  BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS,
+  BOAT_IDLE_CHOICES_SECONDS,
   BOAT_TTL_CHOICES_SECONDS,
   type BoatRow,
   type BoatTone,
@@ -21,6 +24,7 @@ import {
   type BoatSnapshot,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react";
@@ -29,14 +33,21 @@ import { type ReactNode, useState, useSyncExternalStore } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useClientSettings } from "../../hooks/useSettings";
 import { cn, randomUUID } from "../../lib/utils";
+import { boatSnapshotAtom } from "../../state/boat";
 import { boatCreateJournal, subscribeBoatCreateJournal } from "../../state/boatCreateJournal";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { type EnvironmentPresentation, useEnvironments } from "../../state/environments";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
-import { environmentSession, useEnvironmentsWithScope } from "../../state/session";
+import {
+  environmentSession,
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+} from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { formatDateTimeTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
@@ -44,9 +55,7 @@ import { toastManager } from "../ui/toast";
 import { boatAutoConnect, useBoatConnect } from "./boatConnect";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
-const boatSnapshotsAtom = environmentAtomList("web-boat-snapshots", (environmentId) =>
-  serverEnvironment.boatLive({ environmentId, input: {} }),
-);
+const boatSnapshotsAtom = environmentAtomList("web-boat-snapshots", boatSnapshotAtom);
 
 const TONE_CLASS: Record<BoatTone, string> = {
   neutral: "bg-muted-foreground/60",
@@ -135,6 +144,41 @@ function formatUsd(usd: number) {
   return `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`;
 }
 
+type BoatIdleTimeout = ReturnType<typeof boatIdleTimeoutSeconds>;
+
+function BoatIdleTimeoutSelect({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  readonly label: string;
+  readonly value: BoatIdleTimeout;
+  readonly disabled: boolean;
+  readonly onChange: (value: BoatIdleTimeout) => void;
+}) {
+  const gt = useGT();
+  return (
+    <select
+      aria-label={label}
+      className="h-8 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
+      value={value ?? "off"}
+      disabled={disabled}
+      onChange={(event) => {
+        const seconds = Number(event.target.value);
+        onChange(BOAT_IDLE_CHOICES_SECONDS.find((choice) => choice === seconds) ?? null);
+      }}
+    >
+      <option value="off">{gt("Off", { $context: "Boat idle timeout" })}</option>
+      {BOAT_IDLE_CHOICES_SECONDS.map((seconds) => (
+        <option key={seconds} value={seconds}>
+          {gt("{minutes} min", { minutes: seconds / 60 })}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 type RenderSavedGuest = (
   environmentId: EnvironmentId,
   content: { readonly label: string; readonly status: ReactNode; readonly actions: ReactNode },
@@ -143,20 +187,26 @@ type RenderSavedGuest = (
 function BoatRowView({
   row,
   nowMs,
+  timestampFormat,
   renderSavedGuest,
 }: {
   readonly row: BoatRow;
   readonly nowMs: number;
+  readonly timestampFormat: TimestampFormat;
   readonly renderSavedGuest: RenderSavedGuest;
 }) {
   const gt = useGT();
   const labels = useBoatLabels();
-  const [busy, setBusy] = useState<BoatAction | "connect" | null>(null);
+  const [busy, setBusy] = useState<BoatAction | "connect" | "idle-timeout" | null>(null);
   const connectGuest = useBoatConnect();
   const stop = useAtomCommand(serverEnvironment.stopBoat, { label: "boat stop" });
   const resume = useAtomCommand(serverEnvironment.resumeBoat, { label: "boat resume" });
   const remove = useAtomCommand(serverEnvironment.deleteBoat, { label: "boat delete" });
   const forget = useAtomCommand(serverEnvironment.forgetBoat, { label: "boat forget" });
+  const setIdleTimeout = useAtomCommand(serverEnvironment.setBoatIdleTimeout, {
+    label: "boat idle timeout",
+  });
+  const canManage = useEnvironmentScope(row.controllerEnvironmentId, AuthEnvironmentMaintainScope);
   const { server } = row;
   const operation = server.operation;
   const stage = operation === null ? null : labels.stage[operation.stage];
@@ -171,6 +221,16 @@ function BoatRowView({
     server.lifecycle === "running" && server.autoStopAt !== null
       ? gt("Boat may discard the workspace at automatic stop, depending on its retention settings.")
       : null;
+  const idleTimeout = server.idleTimeoutSeconds;
+  const idleStop =
+    idleTimeout === undefined
+      ? null
+      : idleTimeout === null
+        ? gt("Idle stop is off")
+        : gt("Stops when idle after {minutes} min", { minutes: idleTimeout / 60 });
+  const lastActivity = server.lastActivityAt
+    ? formatDateTimeTimestamp(server.lastActivityAt, timestampFormat)
+    : "";
 
   const act = async (action: BoatAction) => {
     if (action === "stop") {
@@ -264,9 +324,37 @@ function BoatRowView({
       </span>
       {failure ? <span className="text-destructive-foreground">{failure}</span> : null}
       <span className="text-muted-foreground/80">{details.join(" · ")}</span>
+      {idleStop !== null ? (
+        <span className="text-muted-foreground/80">
+          {lastActivity === ""
+            ? idleStop
+            : [idleStop, gt("Last activity: {time}", { time: lastActivity })].join(" · ")}
+        </span>
+      ) : null}
       {retentionWarning ? (
         <span className="text-muted-foreground/80">{retentionWarning}</span>
       ) : null}
+      {server.idleTimeoutSeconds === undefined ? null : (
+        <label className="flex flex-wrap items-center gap-2 pt-1">
+          {gt("Idle timeout")}
+          <BoatIdleTimeoutSelect
+            label={gt("Idle timeout for {name}", { name: server.displayName })}
+            value={boatIdleTimeoutSeconds(server)}
+            disabled={!canManage || row.stale || busy !== null || server.lifecycle === "deleting"}
+            onChange={async (idleTimeoutSeconds) => {
+              setBusy("idle-timeout");
+              try {
+                await setIdleTimeout({
+                  environmentId: row.controllerEnvironmentId,
+                  input: { managedId: server.managedId, idleTimeoutSeconds },
+                });
+              } finally {
+                setBusy(null);
+              }
+            }}
+          />
+        </label>
+      )}
     </span>
   );
   const connectAction = row.connectable ? (
@@ -517,6 +605,7 @@ export function BoatEnvironmentsSettings({
   readonly renderSavedGuest: RenderSavedGuest;
 }) {
   const gt = useGT();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   // The tick is a UTC minute without a zone suffix.
   const nowMs = Date.parse(`${useNowMinute()}:00.000Z`);
   const paired = new Set<EnvironmentId>(environments.map((entry) => entry.environmentId));
@@ -547,7 +636,13 @@ export function BoatEnvironmentsSettings({
           />
         ))}
       {rows.map((row) => (
-        <BoatRowView key={row.key} row={row} nowMs={nowMs} renderSavedGuest={renderSavedGuest} />
+        <BoatRowView
+          key={row.key}
+          row={row}
+          nowMs={nowMs}
+          timestampFormat={timestampFormat}
+          renderSavedGuest={renderSavedGuest}
+        />
       ))}
     </SettingsSection>
   );
@@ -569,6 +664,9 @@ export function BoatCreateForm({ onCreated }: { readonly onCreated: () => void }
   const [draftName, setName] = useState("");
   const [draftSize, setSize] = useState<BoatMachineSize>("small");
   const [draftTtl, setTtlSeconds] = useState<number>(BOAT_DEFAULT_TTL_SECONDS);
+  const [draftIdleTimeout, setDraftIdleTimeout] = useState<BoatIdleTimeout>(
+    BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS,
+  );
   const { entries, busy: creating } = useSyncExternalStore(
     subscribeBoatCreateJournal,
     boatCreateJournal.getSnapshot,
@@ -577,6 +675,11 @@ export function BoatCreateForm({ onCreated }: { readonly onCreated: () => void }
   const name = pending?.input.displayName ?? draftName;
   const size = pending?.input.size ?? draftSize;
   const ttlSeconds = pending?.input.ttlSeconds ?? draftTtl;
+  const idleTimeoutSeconds = pending
+    ? pending.input.idleTimeoutSeconds === undefined
+      ? BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS
+      : pending.input.idleTimeoutSeconds
+    : draftIdleTimeout;
   const create = useAtomCommand(serverEnvironment.createBoat, {
     label: "boat create",
     reportFailure: false,
@@ -650,7 +753,13 @@ export function BoatCreateForm({ onCreated }: { readonly onCreated: () => void }
     const request = pending ?? {
       kind: "create" as const,
       environmentId: controller.environment.environmentId,
-      input: { requestId: newRequestId(), displayName: name.trim(), size, ttlSeconds },
+      input: {
+        requestId: newRequestId(),
+        displayName: name.trim(),
+        size,
+        ttlSeconds,
+        ...(idleTimeoutSeconds === BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS ? {} : { idleTimeoutSeconds }),
+      },
     };
     const outcome = await boatCreateJournal.submit(
       request,
@@ -709,7 +818,7 @@ export function BoatCreateForm({ onCreated }: { readonly onCreated: () => void }
           </select>
         </label>
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_7rem]">
+      <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-foreground">{gt("Name")}</span>
           <Input
@@ -749,8 +858,22 @@ export function BoatCreateForm({ onCreated }: { readonly onCreated: () => void }
             ))}
           </select>
         </label>
+        <label className="flex flex-col">
+          <span className="mb-1.5 block text-xs font-medium text-foreground">
+            {gt("Idle timeout")}
+          </span>
+          <BoatIdleTimeoutSelect
+            label={gt("Idle timeout")}
+            value={idleTimeoutSeconds}
+            disabled={locked}
+            onChange={setDraftIdleTimeout}
+          />
+        </label>
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
+        {gt(
+          "The idle timeout stops an unused machine early. It does not change the maximum runtime.",
+        )}{" "}
         {controller.subscriptionStale ? (
           gt("Boat data is stale. Showing last known state.")
         ) : (

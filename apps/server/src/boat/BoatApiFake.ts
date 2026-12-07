@@ -13,6 +13,7 @@ import {
   BoatBootstrapError,
   type BoatCreateRequest,
   BoatGuestBootstrap,
+  type BoatGuestActivity,
   type BoatKey,
   type BoatSandbox,
   isLiveState,
@@ -28,6 +29,7 @@ interface FakeSandbox {
   readonly guestId: EnvironmentId;
   readonly wallet: string;
   startedAt: number;
+  idleReservation?: string;
 }
 
 export interface FakeBoatOptions {
@@ -37,6 +39,8 @@ export interface FakeBoatOptions {
   readonly bootstrapAvailable?: boolean;
   /** Null stands in for a `/me` reply that omits the retention policy. */
   readonly zeroDataRetention?: boolean | null;
+  readonly trackActivity?: boolean;
+  readonly warmResume?: boolean;
 }
 
 const iso = (millis: number) => DateTime.formatIso(DateTime.makeUnsafe(millis));
@@ -50,6 +54,7 @@ export function makeFakeBoat(options: FakeBoatOptions = {}) {
   const calls: Array<string> = [];
   const failures = new Map<string, BoatApiError>();
   const lostResponses = new Set<string>();
+  const activityOverrides = new Map<string, Omit<BoatGuestActivity, "reserved"> | null>();
   let nextId = 0;
   let nextStopId = 0;
 
@@ -79,7 +84,8 @@ export function makeFakeBoat(options: FakeBoatOptions = {}) {
   const patch = (entry: FakeSandbox, next: Partial<BoatSandbox>) => {
     entry.sandbox = { ...entry.sandbox, ...next };
   };
-  const archive = (entry: FakeSandbox, now: number) =>
+  const archive = (entry: FakeSandbox, now: number) => {
+    if (!options.warmResume) delete entry.idleReservation;
     patch(entry, {
       state: "archived",
       stoppedAt: iso(now),
@@ -89,6 +95,7 @@ export function makeFakeBoat(options: FakeBoatOptions = {}) {
       stopId: `stop_${++nextStopId}`,
       stopStatus: "completed",
     });
+  };
 
   const createSandbox = Effect.fn("FakeBoat.create")(function* (
     key: BoatKey,
@@ -248,12 +255,43 @@ export function makeFakeBoat(options: FakeBoatOptions = {}) {
       }
       return { credential: `fake-pairing-${sandboxId}`, expiresAt: iso(now + 5 * 60_000) };
     }),
+    activity: Effect.fn("FakeBoat.activity")(
+      function* (key, sandboxId, fence) {
+        const now = yield* enter("activity", key);
+        const entry = yield* find(key, sandboxId);
+        if (!isLiveState(entry.sandbox.state)) return null;
+        const activity = activityOverrides.has(sandboxId)
+          ? activityOverrides.get(sandboxId)
+          : options.trackActivity
+            ? { idleForMs: now - entry.startedAt, busy: false }
+            : null;
+        if (activity === null || activity === undefined) return null;
+        if (fence === undefined) return { ...activity, reserved: false };
+        if ("release" in fence) {
+          if (entry.idleReservation === fence.release) delete entry.idleReservation;
+          return { ...activity, reserved: false };
+        }
+        if (entry.idleReservation === fence.reserve) return { ...activity, reserved: true };
+        if (
+          entry.idleReservation !== undefined ||
+          activity.busy ||
+          activity.idleForMs < fence.minimumIdleMs
+        ) {
+          return { ...activity, reserved: false };
+        }
+        entry.idleReservation = fence.reserve;
+        return { ...activity, reserved: true };
+      },
+      (effect) => effect.pipe(Effect.orElseSucceed(() => null)),
+    ),
   });
 
   return {
     layer: Layer.merge(Layer.succeed(BoatApi, api), Layer.succeed(BoatGuestBootstrap, bootstrap)),
     sandboxes,
     calls,
+    setActivity: (sandboxId: string, activity: Omit<BoatGuestActivity, "reserved"> | null) =>
+      activityOverrides.set(sandboxId, activity),
     /** The next call to `name` takes effect at Boat but its reply is lost. */
     loseNextResponse: (name: "create" | "stop") => lostResponses.add(name),
     /** The next call to `name` fails once with `error`. */

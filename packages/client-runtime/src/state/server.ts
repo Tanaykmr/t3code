@@ -2006,6 +2006,19 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.boatResume,
       concurrency: boatConcurrency,
     }),
+    wakeBoat: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:boat:wake",
+      tag: WS_METHODS.boatWake,
+      concurrency: boatConcurrency,
+    }),
+    setBoatIdleTimeout: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:boat:set-idle-timeout",
+      tag: WS_METHODS.boatSetIdleTimeout,
+    }),
+    boatPresence: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:boat:presence",
+      tag: WS_METHODS.boatPresence,
+    }),
     deleteBoat: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:boat:delete",
       tag: WS_METHODS.boatDelete,

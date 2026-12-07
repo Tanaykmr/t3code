@@ -5,6 +5,12 @@ import * as NodeChildProcess from "node:child_process";
 
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import {
+  BOAT_GUEST_TERMINAL_ENV,
+  BoatGuestActivity,
+  hasBoatGuestTerminalProcesses,
+} from "../boat/BoatGuestActivity.ts";
+import {
+  BoatGuestStoppingError,
   DEFAULT_TERMINAL_ID,
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
   retainTerminalSnapshotHistory,
@@ -2064,6 +2070,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     sessions: new Map(),
     killFibers: new Map(),
   });
+  const guestActivity = yield* BoatGuestActivity;
+  guestActivity.registerCheck(Effect.promise(() => hasBoatGuestTerminalProcesses()));
   // Keep close markers in memory so unknown IDs recover after a server restart.
   const closedSessionKeys = new Set<string>();
   const threadLocks = yield* KeyedLock.make<string>();
@@ -3038,6 +3046,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               yield* HostProcess.HomeDirectory,
               session.threadId,
             );
+            if (guestActivity.enabled) terminalEnv[BOAT_GUEST_TERMINAL_ENV] = "1";
             // Append managed install directories so agent commands resolve without shadowing user/system tools.
             if (
               options.managedBinaryCacheDir !== undefined &&
@@ -3074,6 +3083,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             }
             const spawnResult = yield* trySpawn(shellCandidates, terminalEnv, session);
             ptyProcess = spawnResult.process;
+            if (guestActivity.enabled) ptyProcess.onExit(guestActivity.trackResource());
             startedShell = spawnResult.shellLabel;
 
             const processPid = ptyProcess.pid;
@@ -3207,7 +3217,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     if (deleteHistoryOnClose) {
       yield* deleteHistory(threadId, terminalId);
     }
-  });
+  }, guestActivity.track);
 
   // Two unchanged snapshots cover children forked just after the first snapshot.
   // Process identity prevents a restarted shell from inheriting quiet state.
@@ -3578,7 +3588,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       openWithWorkspaceLease(input).pipe(
         Effect.map((session) => snapshot(session, supportsSnapshotSequenceState)),
       ),
-    );
+    ).pipe(guestActivity.admit(() => new BoatGuestStoppingError()));
 
   const open: TerminalManager["Service"]["open"] = (input) =>
     withThreadLock(
@@ -4093,6 +4103,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         }),
       );
     },
+    guestActivity.admit(() => new BoatGuestStoppingError()),
   );
 
   const resizeLocked = Effect.fn("terminal.resize")(function* (

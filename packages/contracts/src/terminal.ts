@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { BoatGuestStoppingError } from "./boat.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 
 export const DEFAULT_TERMINAL_ID = "term-1";
@@ -634,5 +635,6 @@ export const TerminalError = Schema.Union([
   TerminalProcessChangedError,
   TerminalWriteError,
   TerminalResizeError,
+  BoatGuestStoppingError,
 ]);
 export type TerminalError = typeof TerminalError.Type;
