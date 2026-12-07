@@ -467,6 +467,8 @@ import {
   BoatForgetInput,
   BoatLifecycleInput,
   BoatOperationReceipt,
+  BoatPairInput,
+  BoatPairResult,
   BoatSetApiKeyInput,
   BoatSetApiKeyResult,
   BoatSnapshot,
@@ -718,6 +720,7 @@ export const WS_METHODS = {
   boatDelete: "boat.delete",
   boatForget: "boat.forget",
   boatSetApiKey: "boat.setApiKey",
+  boatPair: "boat.pair",
 
   botsSubscribe: "bots.subscribe",
   botsCreate: "bots.create",
@@ -2522,6 +2525,12 @@ const WsBoatForgetRpc = Rpc.make(WS_METHODS.boatForget, {
   error: BoatRpcError,
 });
 
+const WsBoatPairRpc = Rpc.make(WS_METHODS.boatPair, {
+  payload: BoatPairInput,
+  success: BoatPairResult,
+  error: BoatRpcError,
+});
+
 const WsBoatSetApiKeyRpc = Rpc.make(WS_METHODS.boatSetApiKey, {
   payload: BoatSetApiKeyInput,
   success: BoatSetApiKeyResult,
@@ -2851,6 +2860,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBoatResumeRpc,
   WsBoatDeleteRpc,
   WsBoatForgetRpc,
+  WsBoatPairRpc,
   WsBoatSetApiKeyRpc,
   WsBotsSubscribeRpc,
   WsBotsCreateRpc,

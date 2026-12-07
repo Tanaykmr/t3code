@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type BoatAction,
   boatKeyRouteIsPrivate,
+  boatOffersKeySetup,
   BOAT_TTL_CHOICES_SECONDS,
   type BoatRow,
   boatRows,
@@ -38,6 +39,7 @@ import { serverEnvironment } from "../../state/server";
 import { environmentSession, useEnvironmentsWithScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "../settings/components/SettingsSection";
+import { boatAutoConnect, useBoatConnect } from "./boatConnect";
 import {
   boatCreateJournal,
   selectBoatCreateController,
@@ -138,6 +140,7 @@ function BoatMachineRow({
   const labels = useBoatLabels();
   const [busy, setBusy] = useState(false);
   const forget = useAtomCommand(serverEnvironment.forgetBoat, { label: "boat forget" });
+  const connectGuest = useBoatConnect();
   const { server } = row;
   const minutesLeft =
     row.stale || server.autoStopAt === null || server.lifecycle !== "running"
@@ -235,13 +238,19 @@ function BoatMachineRow({
     row.actions.has(action),
   );
   const guestId = row.paired ? server.guestEnvironmentId : null;
-  const disabled = (actions.length === 0 && guestId === null) || busy;
+  const disabled = (actions.length === 0 && guestId === null && !row.connectable) || busy;
+  const connect = async () => {
+    setBusy(true);
+    await connectGuest(row);
+    setBusy(false);
+  };
   const accessibilityLabel = gt("{name}, {state}", {
     name: server.displayName,
     state: labels.lifecycle[server.lifecycle],
   });
   const openActions = () =>
     Dialog.alert(server.displayName, labels.lifecycle[server.lifecycle], [
+      ...(row.connectable ? [{ text: gt("Connect"), onPress: () => void connect() }] : []),
       ...actions.map((action) => ({
         text: labels.action[action],
         style:
@@ -451,7 +460,6 @@ export function BoatMachinesSection({
 }) {
   const gt = useGT();
   const nowMs = useNowMinuteMs();
-  if (controllers.length === 0) return null;
   const rows = boatRows({
     controllers: controllers.map((entry) => ({
       environmentId: entry.environment.environmentId,
@@ -463,18 +471,23 @@ export function BoatMachinesSection({
     canManage: (environmentId) => manageable.has(environmentId),
     nowMs,
   });
+  if (controllers.length === 0) return null;
   return (
     <View className="mt-5">
       <SettingsSection title={gt("Boat machines")}>
-        {controllers.map(({ environment, snapshot }) => (
-          <BoatKeyRow
-            key={`key:${environment.environmentId}`}
-            environmentId={environment.environmentId}
-            label={environment.label}
-            snapshot={snapshot}
-            canManage={manageable.has(environment.environmentId)}
-          />
-        ))}
+        {controllers
+          .filter(({ environment, snapshot }) =>
+            boatOffersKeySetup({ environmentId: environment.environmentId, snapshot }, controllers),
+          )
+          .map(({ environment, snapshot }) => (
+            <BoatKeyRow
+              key={`key:${environment.environmentId}`}
+              environmentId={environment.environmentId}
+              label={environment.label}
+              snapshot={snapshot}
+              canManage={manageable.has(environment.environmentId)}
+            />
+          ))}
         {rows.map((row) => (
           <BoatMachineRow
             key={row.key}
@@ -565,6 +578,7 @@ export function BoatCreateSection(props: { readonly onCreated: () => void }) {
       }
       return;
     }
+    boatAutoConnect.request(outcome.receipt, request.environmentId);
     setName("");
     props.onCreated();
   };

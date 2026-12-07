@@ -46,6 +46,7 @@ vi.mock("../../components/ui/SegmentedControl", () => ({}));
 vi.mock("../settings/components/SettingsSection", () => ({
   SettingsSection: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock("../../connection/onboarding", () => ({ connectPairingCode: {} }));
 vi.mock("../../lib/clock", () => ({ useNowMinuteMs: () => 0 }));
 vi.mock("../../lib/uuid", () => ({}));
 vi.mock("./boatPendingRequests", () => ({

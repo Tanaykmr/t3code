@@ -13205,5 +13205,8 @@
   "82461f4c07c4e43c": "Dibujo del agente",
   "ade51b8765b78646": "Trazado (predeterminado)",
   "4ff6a0ac3547f6a1": "tablero excalidraw pizarra diagrama animación dibujar uno a uno trazar bolígrafo",
-  "7351620782d2e759": "Desactivado"
+  "7351620782d2e759": "Desactivado",
+  "d00926ed83d2efda": "No se pudo conectar con {name}",
+  "2a136e8f07224cef": "Conectado a {name}",
+  "c08b4e63557a5793": "Inicia hilos en él desde el selector de entornos."
 }

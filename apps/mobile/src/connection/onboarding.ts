@@ -28,6 +28,25 @@ export const connectPairingUrl = createRuntimeCommand(connectionAtomRuntime, {
     ),
 });
 
+/** Redeems a Boat guest's one-time credential, held only in memory, against the expected guest. */
+export const connectPairingCode = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mobile:connection:connect-pairing-code",
+  scheduler: onboardingScheduler,
+  concurrency: {
+    mode: "singleFlight",
+    key: (input: { readonly host: string; readonly expectedEnvironmentId: EnvironmentId }) =>
+      JSON.stringify([input.host, input.expectedEnvironmentId]),
+  },
+  execute: (input: {
+    readonly host: string;
+    readonly pairingCode: string;
+    readonly expectedEnvironmentId: EnvironmentId;
+  }) =>
+    ConnectionOnboarding.ConnectionOnboarding.pipe(
+      Effect.flatMap((onboarding) => onboarding.registerPairing(input)),
+    ),
+});
+
 export const updateBearerConnection = createRuntimeCommand(connectionAtomRuntime, {
   label: "mobile:connection:update-bearer",
   scheduler: onboardingScheduler,

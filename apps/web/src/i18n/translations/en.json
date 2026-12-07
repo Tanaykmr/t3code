@@ -13219,5 +13219,8 @@
   "82461f4c07c4e43c": "Agent drawing",
   "ade51b8765b78646": "Draw on (default)",
   "4ff6a0ac3547f6a1": "board excalidraw whiteboard diagram animation draw on stagger one by one trace pen",
-  "7351620782d2e759": "Off"
+  "7351620782d2e759": "Off",
+  "d00926ed83d2efda": "Could not connect to {name}",
+  "2a136e8f07224cef": "Connected to {name}",
+  "c08b4e63557a5793": "Start threads on it from the environment picker."
 }

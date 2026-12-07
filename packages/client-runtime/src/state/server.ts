@@ -2016,6 +2016,11 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.boatForget,
       concurrency: boatConcurrency,
     }),
+    pairBoat: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:boat:pair",
+      tag: WS_METHODS.boatPair,
+      concurrency: boatConcurrency,
+    }),
     setBoatApiKey: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:boat:set-api-key",
       tag: WS_METHODS.boatSetApiKey,

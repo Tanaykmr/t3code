@@ -1,4 +1,5 @@
 import {
+  BoatManagedId,
   BoatSnapshot,
   BoatOperationReceipt,
   BoatRequestId,
@@ -12,8 +13,10 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   boatCost,
   boatKeyRouteIsPrivate,
+  boatOffersKeySetup,
   boatRequestAnswered,
   boatRows,
+  createBoatAutoConnect,
   createBoatCreateJournal,
   type SavedBoatCreate,
 } from "./boat.ts";
@@ -198,6 +201,88 @@ describe("boatRows", () => {
       nowMs,
     });
     expect([...(list[0]?.actions ?? [])]).toEqual(["delete"]);
+  });
+});
+
+describe("Boat connect", () => {
+  const unpaired = (connected = true, canManage = true) =>
+    boatRows({
+      controllers: [{ environmentId: CONTROLLER, snapshot, connected }],
+      pairedEnvironmentIds: new Set(),
+      canManage: () => canManage,
+      nowMs,
+    });
+
+  it("offers Connect only for a running, verified guest this device has not paired", () => {
+    const list = unpaired();
+    expect(list.filter((row) => row.connectable).map((row) => row.server.managedId)).toEqual([
+      "boat_running",
+    ]);
+    expect(byId(rows(true), "boat_running")?.connectable).toBe(false);
+    expect(unpaired(false).some((row) => row.connectable)).toBe(false);
+    expect(unpaired(true, false).some((row) => row.connectable)).toBe(false);
+  });
+
+  it("connects a machine this device created once, when it comes up", () => {
+    const auto = createBoatAutoConnect();
+    const managedId = BoatManagedId.make("boat_running");
+    auto.request({ managedId }, CONTROLLER);
+    const provisioning = unpaired().map((row) =>
+      row.server.managedId === "boat_running"
+        ? {
+            ...row,
+            connectable: false,
+            server: { ...row.server, lifecycle: "provisioning" as const },
+          }
+        : row,
+    );
+    expect(auto.take(provisioning)).toEqual([]);
+    expect(auto.take(unpaired()).map((row) => row.server.managedId)).toEqual(["boat_running"]);
+    expect(auto.take(unpaired())).toEqual([]);
+  });
+
+  it("tells its owner when requests start and when the last one settles", () => {
+    const auto = createBoatAutoConnect();
+    const changes: Array<boolean> = [];
+    const unsubscribe = auto.subscribe(() => changes.push(auto.hasPending()));
+    expect(auto.hasPending()).toBe(false);
+    auto.request({ managedId: BoatManagedId.make("boat_running") }, CONTROLLER);
+    expect(auto.take(unpaired()).map((row) => row.server.managedId)).toEqual(["boat_running"]);
+    unsubscribe();
+    auto.request({ managedId: BoatManagedId.make("boat_running") }, CONTROLLER);
+    expect(changes).toEqual([true, false]);
+  });
+
+  it("forgets a request whose machine failed instead of connecting it later", () => {
+    const auto = createBoatAutoConnect();
+    auto.request({ managedId: BoatManagedId.make("boat_failed") }, CONTROLLER);
+    expect(auto.take(unpaired())).toEqual([]);
+    const recovered = unpaired().map((row) =>
+      row.server.managedId === "boat_failed" ? { ...row, connectable: true } : row,
+    );
+    expect(auto.take(recovered).map((row) => row.server.managedId)).toEqual([]);
+  });
+});
+
+describe("boatOffersKeySetup", () => {
+  it("skips key setup on a guest of another controller until it has its own key", () => {
+    const guest = {
+      environmentId: EnvironmentId.make("env-guest"),
+      snapshot: { ...snapshot, account: { status: "missing" as const, label: null }, servers: [] },
+    };
+    const controllers = [{ snapshot }, guest];
+    expect(boatOffersKeySetup(guest, controllers)).toBe(false);
+    expect(
+      boatOffersKeySetup(
+        {
+          ...guest,
+          snapshot: { ...guest.snapshot, account: { status: "configured", label: "me" } },
+        },
+        controllers,
+      ),
+    ).toBe(true);
+    expect(boatOffersKeySetup({ environmentId: CONTROLLER, snapshot }, controllers)).toBe(true);
+    expect(boatOffersKeySetup(guest, [guest])).toBe(true);
   });
 });
 

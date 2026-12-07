@@ -13,6 +13,8 @@ import {
   type BoatLifecycleInput,
   BoatManagedId,
   type BoatOperationKind,
+  type BoatPairInput,
+  type BoatPairResult,
   type BoatOperationReceipt,
   type BoatOperationStage,
   type BoatRate,
@@ -54,6 +56,8 @@ import {
   isLiveState,
 } from "./BoatApi.ts";
 import { makeFakeBoat } from "./BoatApiFake.ts";
+import * as BoatGuest from "./BoatGuest.ts";
+import { BOAT_GUEST_RELEASE } from "./BoatGuestRelease.ts";
 import * as BoatHttpApi from "./BoatHttpApi.ts";
 
 const API_KEY_SECRET = "boat-api-key";
@@ -243,6 +247,8 @@ export class BoatService extends Context.Service<
     readonly resume: (input: BoatLifecycleInput) => Effect.Effect<BoatOperationReceipt, BoatError>;
     readonly delete: (input: BoatLifecycleInput) => Effect.Effect<BoatOperationReceipt, BoatError>;
     readonly forget: (input: BoatForgetInput) => Effect.Effect<void, BoatError>;
+    /** A one-time credential for the guest, only for the caller; never stored or published. */
+    readonly pair: (input: BoatPairInput) => Effect.Effect<BoatPairResult, BoatError>;
     readonly setApiKey: (
       input: BoatSetApiKeyInput,
     ) => Effect.Effect<BoatSetApiKeyResult, BoatError>;
@@ -1746,6 +1752,42 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  const pair = Effect.fn("BoatService.pair")(function* (input: BoatPairInput) {
+    const server = yield* persistence(readServer(input.managedId));
+    if (server === null) return yield* fail("not-found", "This Boat machine is not managed here.");
+    if (
+      server.lifecycle !== "running" ||
+      server.sandbox_id === null ||
+      server.guest_environment_id === null ||
+      server.origin === null
+    ) {
+      return yield* fail("invalid-state", "Connect once the Boat machine is running.");
+    }
+    const { key } = yield* persistence(readCredentials);
+    if (Option.isNone(key)) return yield* fail("not-configured", "Add a Boat API key first.");
+    const credential = yield* bootstrap.pair({ key: key.value, sandboxId: server.sandbox_id }).pipe(
+      Effect.mapError((error) =>
+        error._tag === "BoatApiError" && isTransient(error)
+          ? providerUnavailable()
+          : new BoatError({
+              code: "pairing-failed",
+              message: "The Boat machine could not issue a pairing code. Try Connect again.",
+            }),
+      ),
+      Effect.tapError(() =>
+        Effect.logWarning("Boat pairing failed.").pipe(
+          Effect.annotateLogs({ managedId: server.managed_id }),
+        ),
+      ),
+    );
+    return {
+      environmentId: server.guest_environment_id as EnvironmentId,
+      origin: server.origin,
+      credential: credential.credential,
+      expiresAt: credential.expiresAt,
+    };
+  });
+
   /** Refreshes one settled machine: an external archive, restart, or deletion shows up here. */
   const refresh = Effect.fn("BoatService.refresh")(
     function* (
@@ -1910,6 +1952,7 @@ export const make = Effect.gen(function* () {
     resume: lifecycleCommand("resume"),
     delete: lifecycleCommand("delete"),
     forget,
+    pair,
     setApiKey,
     reconcile,
   });
@@ -1938,9 +1981,10 @@ const layerProvider = Layer.unwrap(
         Config.withDefault(false),
         Effect.orElseSucceed(() => false),
       ));
-    return fake
-      ? makeFakeBoat({ latency: Effect.sleep("1500 millis") }).layer
-      : Layer.merge(BoatHttpApi.layer, BoatHttpApi.layerBootstrapUnavailable);
+    if (fake) return makeFakeBoat({ latency: Effect.sleep("1500 millis") }).layer;
+    return BOAT_GUEST_RELEASE === null
+      ? Layer.merge(BoatHttpApi.layer, BoatHttpApi.layerBootstrapUnavailable)
+      : BoatGuest.layer(BOAT_GUEST_RELEASE).pipe(Layer.provideMerge(BoatHttpApi.layer));
   }),
 );
 

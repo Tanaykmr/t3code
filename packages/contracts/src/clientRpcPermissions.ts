@@ -121,6 +121,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.boatDelete]: AuthEnvironmentMaintainScope,
   [WS_METHODS.boatForget]: AuthEnvironmentMaintainScope,
   [WS_METHODS.boatSetApiKey]: AuthEnvironmentMaintainScope,
+  // A pairing credential admits a new device to the guest.
+  [WS_METHODS.boatPair]: AuthEnvironmentMaintainScope,
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
   // A thread's board is edited under the bar of running that thread.

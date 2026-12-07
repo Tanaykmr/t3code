@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type BoatAction,
   boatKeyRouteIsPrivate,
+  boatOffersKeySetup,
   boatRequestAnswered,
   BOAT_TTL_CHOICES_SECONDS,
   type BoatRow,
@@ -23,7 +24,7 @@ import {
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react";
-import { PlayIcon, SquareIcon, Trash2Icon } from "lucide-react";
+import { PlayIcon, PlugIcon, SquareIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
@@ -40,6 +41,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
+import { boatAutoConnect, useBoatConnect } from "./boatConnect";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 const boatSnapshotsAtom = environmentAtomList("web-boat-snapshots", (environmentId) =>
@@ -149,7 +151,8 @@ function BoatRowView({
 }) {
   const gt = useGT();
   const labels = useBoatLabels();
-  const [busy, setBusy] = useState<BoatAction | null>(null);
+  const [busy, setBusy] = useState<BoatAction | "connect" | null>(null);
+  const connectGuest = useBoatConnect();
   const stop = useAtomCommand(serverEnvironment.stopBoat, { label: "boat stop" });
   const resume = useAtomCommand(serverEnvironment.resumeBoat, { label: "boat resume" });
   const remove = useAtomCommand(serverEnvironment.deleteBoat, { label: "boat delete" });
@@ -266,7 +269,23 @@ function BoatRowView({
       ) : null}
     </span>
   );
-  const actions = (["resume", "stop", "delete", "forget"] as const)
+  const connectAction = row.connectable ? (
+    <Button
+      key="connect"
+      size="xs"
+      variant="ghost-muted"
+      disabled={busy !== null}
+      onClick={async () => {
+        setBusy("connect");
+        await connectGuest(row);
+        setBusy(null);
+      }}
+    >
+      {busy === "connect" ? <Spinner size="sm" /> : <PlugIcon aria-hidden className="size-3" />}
+      <span>{gt("Connect")}</span>
+    </Button>
+  ) : null;
+  const lifecycleActions = (["resume", "stop", "delete", "forget"] as const)
     .filter((action) => row.actions.has(action))
     .map((action) => {
       const Icon = action === "stop" ? SquareIcon : action === "resume" ? PlayIcon : Trash2Icon;
@@ -283,6 +302,7 @@ function BoatRowView({
         </Button>
       );
     });
+  const actions = [connectAction, ...lifecycleActions];
   const savedGuest =
     server.guestEnvironmentId === null
       ? null
@@ -499,7 +519,6 @@ export function BoatEnvironmentsSettings({
   const gt = useGT();
   // The tick is a UTC minute without a zone suffix.
   const nowMs = Date.parse(`${useNowMinute()}:00.000Z`);
-  if (controllers.length === 0) return null;
   const paired = new Set<EnvironmentId>(environments.map((entry) => entry.environmentId));
   const rows = boatRows({
     controllers: controllers.map((entry) => ({
@@ -512,16 +531,21 @@ export function BoatEnvironmentsSettings({
     canManage: (environmentId) => manageable.has(environmentId),
     nowMs,
   });
+  if (controllers.length === 0) return null;
   return (
     <SettingsSection id="boat-environments" title={gt("Boat machines")}>
-      {controllers.map(({ environment, snapshot }) => (
-        <BoatKeyRow
-          key={`key:${environment.environmentId}`}
-          environment={environment}
-          snapshot={snapshot}
-          canManage={manageable.has(environment.environmentId)}
-        />
-      ))}
+      {controllers
+        .filter(({ environment, snapshot }) =>
+          boatOffersKeySetup({ environmentId: environment.environmentId, snapshot }, controllers),
+        )
+        .map(({ environment, snapshot }) => (
+          <BoatKeyRow
+            key={`key:${environment.environmentId}`}
+            environment={environment}
+            snapshot={snapshot}
+            canManage={manageable.has(environment.environmentId)}
+          />
+        ))}
       {rows.map((row) => (
         <BoatRowView key={row.key} row={row} nowMs={nowMs} renderSavedGuest={renderSavedGuest} />
       ))}
@@ -650,6 +674,7 @@ export function BoatCreateForm({ onCreated }: { readonly onCreated: () => void }
       }
       return;
     }
+    boatAutoConnect.request(outcome.receipt, request.environmentId);
     toastManager.add({
       type: "success",
       title: gt("Creating {name}", { name: name.trim() }),

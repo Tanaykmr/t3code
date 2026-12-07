@@ -15,6 +15,7 @@ import {
   BoatGuestBootstrap,
   type BoatKey,
   type BoatSandbox,
+  isLiveState,
 } from "./BoatApi.ts";
 
 export const FAKE_BOAT_KEY = "boat_fake_valid_key";
@@ -213,6 +214,17 @@ export function makeFakeBoat(options: FakeBoatOptions = {}) {
       const seconds = Math.max(0, Math.round((end - entry.startedAt) / 2000));
       return { seconds, dollars: seconds / 100_000, since: iso(entry.startedAt), until: iso(end) };
     }),
+    // Guest commands belong to the real bootstrap, which tests drive with their own scripted Boat.
+    exec: Effect.fn("FakeBoat.exec")(function* (key, sandboxId) {
+      yield* enter("exec", key);
+      yield* find(key, sandboxId);
+      return { exitCode: 127, timedOut: false, stdout: "" };
+    }),
+    host: Effect.fn("FakeBoat.host")(function* (key, sandboxId, port) {
+      yield* enter("host", key);
+      yield* find(key, sandboxId);
+      return `https://${sandboxId.replace("_", "-")}-${port}.on.boat.dev`;
+    }),
   });
 
   let bootstrapAvailable = options.bootstrapAvailable ?? true;
@@ -227,6 +239,14 @@ export function makeFakeBoat(options: FakeBoatOptions = {}) {
         return yield* new BoatBootstrapError({ reason: "identity-mismatch" });
       }
       return { environmentId: entry.guestId, origin: `https://${sandboxId}.fake.boat.dev` };
+    }),
+    pair: Effect.fn("FakeBoat.pair")(function* ({ key, sandboxId }) {
+      const now = yield* enter("pair", key);
+      const entry = yield* find(key, sandboxId);
+      if (!isLiveState(entry.sandbox.state)) {
+        return yield* new BoatApiError({ category: "conflict", code: "machine_not_running" });
+      }
+      return { credential: `fake-pairing-${sandboxId}`, expiresAt: iso(now + 5 * 60_000) };
     }),
   });
 
