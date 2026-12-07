@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { parseArgs } from "node:util";
+import * as NodeUtil from "node:util";
 
 import { renderAndroidIcons } from "./export-android-icons.ts";
 import {
@@ -77,7 +77,9 @@ function iconComposerProject() {
     ],
     "supported-platforms": { circles: ["watchOS"], squares: "shared" },
   };
-  return `${JSON.stringify(project, null, 2)}\n`;
+  return `${JSON.stringify(project, null, 2)
+    .replaceAll(/\[\s+0,\s+0\s+\]/g, "[0, 0]")
+    .replace(/\[\s+"watchOS"\s+\]/, '["watchOS"]')}\n`;
 }
 
 async function renderVariant(brand: WebAssetBrand, mark: DrawMark) {
@@ -165,6 +167,8 @@ async function exportBrandIcons(check: boolean) {
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { check: { type: "boolean", default: false } } });
+  const { values } = NodeUtil.parseArgs({
+    options: { check: { type: "boolean", default: false } },
+  });
   await exportBrandIcons(values.check);
 }

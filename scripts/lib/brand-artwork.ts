@@ -1,10 +1,10 @@
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
 import sharp from "sharp";
 
 import { BRAND_ASSET_PATHS, type WebAssetBrand } from "./brand-assets.ts";
 
-const ROOT = resolve(import.meta.dirname, "../..");
+const ROOT = NodePath.resolve(import.meta.dirname, "../..");
 
 const PALETTES = {
   development: { top: "#21668D", base: "#18486D", grid: "#A5D8F8" },
@@ -18,7 +18,10 @@ export type IconOutputs = ReadonlyMap<string, string | Buffer>;
 export type DrawMark = (x: number, y: number, size: number, fill?: string) => string;
 
 export async function loadMark(): Promise<DrawMark> {
-  const source = await readFile(resolve(ROOT, BRAND_ASSET_PATHS.talosMarkSvg), "utf8");
+  const source = await NodeFSP.readFile(
+    NodePath.resolve(ROOT, BRAND_ASSET_PATHS.talosMarkSvg),
+    "utf8",
+  );
   const path = source.match(/<path [^>]* d="([^"]+)"/)?.[1];
   if (!path) throw new Error(`Missing Talos mark path in ${BRAND_ASSET_PATHS.talosMarkSvg}.`);
   return (x, y, size, fill = MARK_INK) =>
@@ -90,9 +93,9 @@ export function drawAppIcon(
 export async function applyIconOutputs(outputs: IconOutputs, check: boolean) {
   const stale = [];
   for (const [relativePath, contents] of outputs) {
-    const target = resolve(ROOT, relativePath);
+    const target = NodePath.resolve(ROOT, relativePath);
     const expected = typeof contents === "string" ? Buffer.from(contents) : contents;
-    const current = await readFile(target).catch((error: unknown) => {
+    const current = await NodeFSP.readFile(target).catch((error: unknown) => {
       if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
       throw error;
     });
@@ -101,10 +104,10 @@ export async function applyIconOutputs(outputs: IconOutputs, check: boolean) {
     if (!check) {
       const temporary = `${target}.${process.pid}.tmp`;
       try {
-        await writeFile(temporary, expected);
-        await rename(temporary, target);
+        await NodeFSP.writeFile(temporary, expected);
+        await NodeFSP.rename(temporary, target);
       } finally {
-        await rm(temporary, { force: true });
+        await NodeFSP.rm(temporary, { force: true });
       }
     }
   }
