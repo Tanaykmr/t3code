@@ -23,12 +23,8 @@ import {
   type ThemeAppearance,
   type ThemeDefinition,
   type ThemeHalves,
-  T3_CHAT_THEME,
-  EMBER_THEME,
-  GROVE_THEME,
-  IRIS_THEME,
-  OCEAN_THEME,
 } from "../../themePalette";
+import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -55,15 +51,7 @@ import {
   type ThemeMode,
 } from "./ThemePreviewCircles";
 import { ThemeWireframe } from "./ThemeWireframe";
-import { T, useGT, Var } from "gt-react";
-
-const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
-  T3_CHAT_THEME,
-  GROVE_THEME,
-  OCEAN_THEME,
-  EMBER_THEME,
-  IRIS_THEME,
-];
+import { T, useGT, useMessages, Var } from "gt-react";
 
 function collectionVariantLabels(themes: ReadonlyArray<ThemeDefinition>): ReadonlyArray<string> {
   if (themes.length === 0) return [];
@@ -213,6 +201,7 @@ function ThemeLibraryCard({
                           onMouseEnter={() => setRadialModeOpen(mode)}
                         >
                           <ThemePreviewCircle
+                            artwork={selected.preview.artwork}
                             colors={selected.preview.colors}
                             mode={selected.preview.mode}
                           />
@@ -298,6 +287,7 @@ function ThemeLibraryCard({
                                 >
                                   <span className="pointer-events-none scale-[0.43]">
                                     <ThemePreviewCircle
+                                      artwork={preview.artwork}
                                       colors={preview.colors}
                                       mode={preview.mode}
                                     />
@@ -567,6 +557,7 @@ export function ThemeLibrary({
 }) {
   const setting = useSearchableSetting();
   const gt = useGT();
+  const messages = useMessages();
   const openThemeEditor = useThemeEditorStore((store) => store.openThemeEditor);
   const environmentThemes = useEnvironmentThemeDefinitions();
   const [themeRemovalTarget, setThemeRemovalTarget] = useState<{
@@ -797,28 +788,31 @@ export function ThemeLibrary({
   ));
 
   const namedCards = [
-    ...MAINTAINER_THEMES.map((maintainerTheme) => ({
-      label: maintainerTheme.label,
-      searchLabels: [maintainerTheme.label],
-      card: (
-        <ThemeLibraryCard
-          activeModes={pickedModesFor(maintainerTheme.id)}
-          isActive={false}
-          key={maintainerTheme.id}
-          onDuplicate={() =>
-            openThemeEditor({
-              editingThemeId: null,
-              seedThemeId: maintainerTheme.id,
-              seedName: `${maintainerTheme.label} copy`,
-              initialAppearance,
-            })
-          }
-          onUse={() => persistTheme(maintainerTheme.id)}
-          onUseMode={handlePairPick(maintainerTheme.id)}
-          theme={getThemeCardDefinition(maintainerTheme)}
-        />
-      ),
-    })),
+    ...BUILT_IN_THEMES.map((theme) => {
+      const card = getThemeCardDefinition(theme, messages);
+      return {
+        label: card.label,
+        searchLabels: [card.label, theme.label],
+        card: (
+          <ThemeLibraryCard
+            activeModes={pickedModesFor(theme.id)}
+            isActive={false}
+            key={theme.id}
+            onDuplicate={() =>
+              openThemeEditor({
+                editingThemeId: null,
+                seedThemeId: theme.id,
+                seedName: `${card.label} copy`,
+                initialAppearance,
+              })
+            }
+            onUse={() => persistTheme(theme.id)}
+            onUseMode={handlePairPick(theme.id)}
+            theme={card}
+          />
+        ),
+      };
+    }),
     ...environmentThemes
       .filter(
         // Saved themes win id resolution; show only their card to avoid duplicate keys.
@@ -1073,7 +1067,11 @@ export function ThemeLibrary({
                           key={preview.mode}
                         >
                           <span className="flex scale-75">
-                            <ThemePreviewCircle colors={preview.colors} mode={preview.mode} />
+                            <ThemePreviewCircle
+                              artwork={preview.artwork}
+                              colors={preview.colors}
+                              mode={preview.mode}
+                            />
                           </span>
                         </span>
                       ))}

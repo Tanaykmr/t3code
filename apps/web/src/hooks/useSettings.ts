@@ -39,6 +39,7 @@ import {
   resolveThemeHalf,
   subscribeToThemePreview,
   themeAllowsSidebarArtwork,
+  themeSidebarArtworkVariant,
 } from "~/themePalette";
 import {
   modelPreferencesMigrationPatch,
@@ -424,7 +425,7 @@ function resolveEnvironmentIdentificationMode(input: {
     : input.mode;
 }
 
-export function useEnvironmentIdentificationMode(): EnvironmentIdentificationMode {
+export function useEnvironmentIdentificationAppearance() {
   const settingsHydrated = useClientSettingsHydrated();
   const mode = useClientSettings((settings) => settings.environmentIdentificationMode);
   const { resolvedTheme, theme, themeHalves } = useTheme();
@@ -435,12 +436,15 @@ export function useEnvironmentIdentificationMode(): EnvironmentIdentificationMod
   );
   const activeTheme = resolveThemeHalf(theme, themeHalves, resolvedTheme);
   const activeThemeDefinition = getThemeDefinition(activeTheme);
-  return resolveEnvironmentIdentificationMode({
-    mode,
-    settingsHydrated,
-    paletteThemeActive: previewSidebarArtwork !== null || activeThemeDefinition !== null,
-    paletteThemeAllowsArtwork: previewSidebarArtwork ?? themeAllowsSidebarArtwork(activeTheme),
-  });
+  return {
+    mode: resolveEnvironmentIdentificationMode({
+      mode,
+      settingsHydrated,
+      paletteThemeActive: previewSidebarArtwork !== null || activeThemeDefinition !== null,
+      paletteThemeAllowsArtwork: previewSidebarArtwork ?? themeAllowsSidebarArtwork(activeTheme),
+    }),
+    themeArtwork: previewSidebarArtwork === null ? themeSidebarArtworkVariant(activeTheme) : null,
+  };
 }
 
 export async function prepareModelPreferencesPatch(

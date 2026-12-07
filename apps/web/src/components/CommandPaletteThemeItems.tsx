@@ -42,6 +42,7 @@ export function notifyThemeSaveFailure(): void {
 function useThemeCards() {
   const customThemes = useCustomThemes();
   const environmentThemes = useEnvironmentThemeDefinitions();
+  const messages = useMessages();
   const seen = new Set<string>();
   return [
     ...STANDARD_THEME_CARDS.map((card) => ({ ...card, id: null })),
@@ -51,7 +52,7 @@ function useThemeCards() {
         seen.add(definition.id);
         return true;
       })
-      .map(getThemeCardDefinition),
+      .map((theme) => getThemeCardDefinition(theme, messages)),
   ];
 }
 
@@ -104,6 +105,7 @@ export function useCommandPaletteThemeItems() {
                 {previews.map((preview) => (
                   <ThemePreviewCircle
                     key={preview.mode}
+                    artwork={preview.artwork}
                     colors={preview.colors}
                     mode={preview.mode}
                     className="size-3 border-0"
@@ -114,7 +116,9 @@ export function useCommandPaletteThemeItems() {
           ),
           run: async () => {
             const saved =
-              previews.length === 1 && id !== null
+              previews.length === 1 &&
+              id !== null &&
+              !BUILT_IN_THEMES.some((theme) => theme.id === id)
                 ? setThemeHalf(previews[0]!.mode, id)
                 : setTheme(id ?? appearanceMode);
             if (!saved) notifyThemeSaveFailure();

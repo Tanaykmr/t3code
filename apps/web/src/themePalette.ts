@@ -1246,6 +1246,14 @@ export function themeAllowsSidebarArtwork(theme: ThemePreference): boolean {
   );
 }
 
+export function themeSidebarArtworkVariant(theme: ThemePreference): "dev" | "nightly" | null {
+  const themeId = themeIdFromPreference(theme);
+  return (
+    BUILT_IN_THEME_DEFINITIONS.find((definition) => definition.id === themeId)
+      ?.sidebarArtworkVariant ?? null
+  );
+}
+
 /** Every selection path must check single-appearance themes to keep mix and appearance tiles in sync. */
 export function singleAppearanceOf(theme: ThemeDefinition): ThemeAppearance | null {
   const modes = getThemeModes(theme);

@@ -4,10 +4,11 @@ import { useId } from "react";
 
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
+import { useEnvironmentIdentificationAppearance } from "../hooks/useSettings";
 import { primaryServerConfigAtom } from "../state/server";
 
 export type SidebarStageBackdropVariant = "nightly" | "dev";
-export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly";
+type EnvironmentIdentificationPillLabel = "Dev" | "Nightly";
 
 const STAGE_BACKDROP_VIEW_BOX = "0 0 8192 96";
 
@@ -24,7 +25,7 @@ export function resolveSidebarStageBackdropVariant(
   return null;
 }
 
-export function resolveEnvironmentIdentificationPillLabel(
+function resolveEnvironmentIdentificationPillLabel(
   stageLabel: string,
 ): EnvironmentIdentificationPillLabel | null {
   const normalized = stageLabel.trim().toLowerCase();
@@ -33,6 +34,34 @@ export function resolveEnvironmentIdentificationPillLabel(
   // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
   if (normalized === "nightly") return "Nightly";
   return null;
+}
+
+type EnvironmentIdentification = Readonly<{
+  backdrop: SidebarStageBackdropVariant | null;
+  pillLabel: EnvironmentIdentificationPillLabel | null;
+}>;
+
+/**
+ * A theme's own art replaces the channel art only in the default mode. When the two differ on a
+ * Dev or Nightly build, the version pill keeps the channel identifiable.
+ */
+export function resolveEnvironmentIdentification(input: {
+  stageLabel: string;
+  mode: EnvironmentIdentificationMode;
+  themeArtwork: SidebarStageBackdropVariant | null;
+}): EnvironmentIdentification {
+  const stagePill = resolveEnvironmentIdentificationPillLabel(input.stageLabel);
+  if (input.mode === "artwork" && input.themeArtwork !== null) {
+    const stageArtwork = resolveSidebarStageBackdropVariant(input.stageLabel);
+    return {
+      backdrop: input.themeArtwork,
+      pillLabel: stageArtwork !== null && stageArtwork !== input.themeArtwork ? stagePill : null,
+    };
+  }
+  return {
+    backdrop: resolveSidebarStageBackdropVariant(input.stageLabel, input.mode),
+    pillLabel: input.mode === "pill" ? stagePill : null,
+  };
 }
 
 export function useEnvironmentStageLabel(): string {
@@ -45,10 +74,15 @@ export function useEnvironmentStageLabel(): string {
   });
 }
 
-export function useSidebarStageBackdropVariant(
-  mode: EnvironmentIdentificationMode,
-): SidebarStageBackdropVariant | null {
-  return resolveSidebarStageBackdropVariant(useEnvironmentStageLabel(), mode);
+export function useEnvironmentIdentification(): EnvironmentIdentification {
+  return resolveEnvironmentIdentification({
+    stageLabel: useEnvironmentStageLabel(),
+    ...useEnvironmentIdentificationAppearance(),
+  });
+}
+
+export function useSidebarStageBackdropVariant(): SidebarStageBackdropVariant | null {
+  return useEnvironmentIdentification().backdrop;
 }
 
 export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdropVariant }) {

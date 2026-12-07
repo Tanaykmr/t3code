@@ -1,4 +1,4 @@
-import { useGT } from "gt-react";
+import { msg, useGT } from "gt-react";
 import { MoonIcon, SunIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import {
@@ -6,6 +6,7 @@ import {
   THEME_PREVIEW_RENDER_SPECS,
 } from "@t3tools/shared/themePreview";
 import { cn } from "../../lib/utils";
+import type { MessageResolver } from "../../i18n/messages";
 import {
   getThemeColorsForMode,
   getThemeModes,
@@ -24,9 +25,11 @@ const THEME_PREVIEW_ROLES = [
   "messageAction",
 ] as const;
 type ThemePreviewRole = (typeof THEME_PREVIEW_ROLES)[number];
+type ThemePreviewArtwork = "dev" | "nightly";
 type ThemeCardPreview = {
   mode: ThemeAppearance;
   colors: Readonly<Record<ThemePreviewRole, string>>;
+  artwork?: ThemePreviewArtwork;
 };
 export type ThemeCardDefinition = {
   id: string;
@@ -74,10 +77,20 @@ export function previewColorsOf(
   return card.previews.find((preview) => preview.mode === mode)?.colors ?? null;
 }
 
-export function getThemeCardDefinition(theme: ThemeDefinition): ThemeCardDefinition {
+const ILLUSTRATED_THEME_NAMES: Readonly<Record<string, string>> = {
+  blueprint: msg("Blueprint", { $context: "color theme name" }),
+  "blueprint-light": msg("Blueprint Light", { $context: "color theme name" }),
+  "night-sky": msg("Night Sky", { $context: "color theme name" }),
+};
+
+export function getThemeCardDefinition(
+  theme: ThemeDefinition,
+  resolve?: MessageResolver,
+): ThemeCardDefinition {
+  const name = theme.sidebarArtworkVariant ? ILLUSTRATED_THEME_NAMES[theme.id] : undefined;
   return {
     id: theme.id,
-    label: theme.label,
+    label: name && resolve ? resolve(name) : theme.label,
     previews: getThemeModes(theme).map((mode) => {
       const colors = getThemeColorsForMode(theme, mode) ?? theme.colors;
       return {
@@ -91,8 +104,38 @@ export function getThemeCardDefinition(theme: ThemeDefinition): ThemeCardDefinit
           messageSurface: colors.messageSurface,
           messageAction: colors.messageAction,
         },
+        ...(theme.sidebarArtworkVariant ? { artwork: theme.sidebarArtworkVariant } : {}),
       };
     }),
+  };
+}
+
+const PREVIEW_STARS = [
+  [28, 30, 0.9],
+  [64, 22, 0.7],
+  [74, 58, 1.1],
+  [38, 70, 0.7],
+  [52, 46, 0.6],
+] as const;
+
+function themePreviewArtworkStyle(
+  artwork: ThemePreviewArtwork,
+  mode: ThemeAppearance,
+): CSSProperties {
+  if (artwork === "dev") {
+    const line = mode === "dark" ? "rgb(255 255 255 / 0.3)" : "rgb(30 60 160 / 0.26)";
+    return {
+      backgroundImage: `linear-gradient(${line} 1px, transparent 1px), linear-gradient(90deg, ${line} 1px, transparent 1px)`,
+      backgroundSize: "9px 9px",
+      backgroundPosition: "center",
+    };
+  }
+  const star = mode === "dark" ? "rgb(255 255 255 / 0.9)" : "rgb(60 50 160 / 0.7)";
+  return {
+    backgroundImage: PREVIEW_STARS.map(
+      ([x, y, radius]) =>
+        `radial-gradient(circle at ${x}% ${y}%, ${star} ${radius}px, transparent ${radius + 0.6}px)`,
+    ).join(", "),
   };
 }
 
@@ -122,10 +165,12 @@ function themePreviewEdgeShadow(mode: ThemeAppearance): string {
 export function ThemePreviewCircle({
   colors,
   mode,
+  artwork,
   className,
 }: {
   colors: ThemeCardPreviewColors;
   mode: ThemeAppearance;
+  artwork?: ThemePreviewArtwork | undefined;
   className?: string;
 }) {
   return (
@@ -145,6 +190,12 @@ export function ThemePreviewCircle({
           transform: `scale(${THEME_PREVIEW_RENDER_SPECS[mode].scale})`,
         }}
       />
+      {artwork ? (
+        <span
+          className="absolute inset-0 rounded-full"
+          style={themePreviewArtworkStyle(artwork, mode)}
+        />
+      ) : null}
     </span>
   );
 }
@@ -187,7 +238,7 @@ export function ThemePreviewCircles({
                 }}
                 type="button"
               >
-                <ThemePreviewCircle colors={preview.colors} mode={mode} />
+                <ThemePreviewCircle artwork={preview.artwork} colors={preview.colors} mode={mode} />
                 {isPicked ? (
                   <>
                     <span

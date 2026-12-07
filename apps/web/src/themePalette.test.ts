@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { converter } from "culori/fn";
-import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
+import {
+  BLUEPRINT_THEME,
+  BLUEPRINT_LIGHT_THEME,
+  BUILT_IN_THEMES,
+  NIGHT_SKY_THEME,
+} from "@t3tools/shared/themePalettes";
 
 import { CONTEXT_CHIP_ACCENTS, contextChipColorVariable } from "./lib/contextChipAccents";
 import { appAtomRegistry } from "./rpc/atomRegistry";
@@ -27,6 +32,7 @@ import {
   serializeThemeFile,
   T3_CHAT_THEME,
   GROVE_THEME,
+  themeSidebarArtworkVariant,
   updateCustomTheme,
   updateThemeColorFamily,
   CUSTOM_THEMES_STORAGE_KEY,
@@ -720,6 +726,33 @@ describe("context chip colors", () => {
       ).toBeGreaterThanOrEqual(5);
     }
     expect(toOklch(variables[contextChipColorVariable("file")])!.c).toBeGreaterThan(0.08);
+  });
+});
+
+describe("sidebar artwork", () => {
+  it("lets only built-in themes choose the sidebar header art", () => {
+    expect(themeSidebarArtworkVariant(BLUEPRINT_THEME.id)).toBe("dev");
+    expect(themeSidebarArtworkVariant(BLUEPRINT_LIGHT_THEME.id)).toBe("dev");
+    expect(themeSidebarArtworkVariant(NIGHT_SKY_THEME.id)).toBe("nightly");
+    expect(themeSidebarArtworkVariant(GROVE_THEME.id)).toBeNull();
+    expect(themeSidebarArtworkVariant("system")).toBeNull();
+  });
+
+  it("keeps the illustrated palettes readable on the canvas and solid reading surfaces", () => {
+    for (const theme of [BLUEPRINT_THEME, BLUEPRINT_LIGHT_THEME, NIGHT_SKY_THEME]) {
+      for (const colors of [theme.colors, ...Object.values(theme.variants ?? {})]) {
+        for (const [ink, surface] of [
+          [colors.text, colors.canvas],
+          [colors.textMuted, colors.canvas],
+          [colors.text, colors.surface],
+          [colors.codeForeground, colors.codeBackground],
+          [colors.messageForeground, colors.messageSurface],
+          [colors.terminalForeground, colors.terminalBackground],
+        ] as const) {
+          expect(contrastRatio(ink, surface), theme.id).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
   });
 });
 
