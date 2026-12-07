@@ -406,6 +406,7 @@ it("retries an unanswered Boat create with the same request ID on its original c
   await idleTimeout.selectOptions("off");
   await userEvent.fill(screen.getByRole("textbox", { name: "Name" }), "Scratch");
   await userEvent.click(submit);
+  await expect.element(screen.getByRole("button", { name: "Discard saved create" })).toBeEnabled();
   await expect.element(submit).toBeEnabled();
   expect(mocks.create).toHaveBeenCalledOnce();
   const [request] = mocks.create.mock.calls[0]!;
@@ -425,7 +426,7 @@ it("retries an unanswered Boat create with the same request ID on its original c
   mocks.environments = controllers;
   await screen.rerender(form());
   await userEvent.click(submit);
+  await vi.waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
   expect(mocks.create).toHaveBeenCalledTimes(2);
   expect(mocks.create).toHaveBeenLastCalledWith(request);
-  await expect.poll(() => onCreated.mock.calls.length).toBe(1);
 });
