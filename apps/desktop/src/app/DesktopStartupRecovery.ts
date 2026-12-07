@@ -153,8 +153,21 @@ function buildStartupRecoveryHtml(input: {
   readonly failure: BackendStartupFailure;
   readonly offer: StartupRecoveryOffer;
   readonly logDir: string;
+  readonly feedProductName: string;
 }): string {
   const offer = describeOffer(input.offer);
+  const releaseSource =
+    input.offer._tag === "Releases"
+      ? DesktopUpdates.UPSTREAM_DESKTOP_PRODUCT_NAME
+      : input.offer._tag === "Update" ||
+          input.offer._tag === "Downloading" ||
+          input.offer._tag === "Reinstall"
+        ? input.feedProductName
+        : null;
+  const sourceHtml =
+    releaseSource === null
+      ? ""
+      : `<p class="muted">${escapeHtml(m(msg("Release source: {source}"), { source: releaseSource }))}</p>`;
   const output = input.failure.output.trim();
   const title = escapeHtml(m(msg("{product} could not start"), { product: PRODUCT_NAME }));
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${title}</title><style>
@@ -171,6 +184,7 @@ pre{flex:1;min-height:60px;margin:0;overflow:auto;background:var(--code);border:
 <h1>${title}</h1>
 <p>${escapeHtml(input.failure.reason)}</p>
 <p>${escapeHtml(offer.text)}</p>
+${sourceHtml}
 <div class="actions">${offer.action}${actionLink("copy", m(msg("Copy details")))}${actionLink("quit", m(msg("Quit", { $context: "button, quits the app" })))}</div>
 <pre>${escapeHtml(output.length > 0 ? output : m(msg("The server wrote no output.")))}</pre>
 <p class="muted">${escapeHtml(m(msg("Version {version}. {product} tries again in the background. Logs: {logDir}"), { product: PRODUCT_NAME, version: input.appVersion, logDir: input.logDir }))}</p>
@@ -238,6 +252,7 @@ export const listen: Effect.Effect<
       failure: failure.value,
       offer: yield* offer,
       logDir: environment.logDir,
+      feedProductName: yield* updates.feedProductName,
     });
     if ((yield* Ref.getAndSet(renderedHtmlRef, html)) === html) return;
     void window.value.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);

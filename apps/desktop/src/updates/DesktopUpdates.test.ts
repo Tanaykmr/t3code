@@ -91,6 +91,18 @@ const nextPublishedState = (emit: () => void) =>
   });
 
 describe("DesktopUpdates", () => {
+  it("distinguishes upstream releases from Talos releases and respects feed overrides", () => {
+    const upstream = { provider: "github", owner: "pingdotgg", repo: "t3code" };
+    const fork = { provider: "github", owner: "Tanaykmr", repo: "t3code" };
+    const upstreamUrl = "https://github.com/pingdotgg/t3code/releases";
+    const name = DesktopUpdates.desktopUpdateFeedProductName;
+    assert.equal(name(upstream, undefined, false), "T3 Code");
+    assert.equal(name(fork, undefined, false), "Talos");
+    assert.equal(name(upstream, "https://mirror.example/releases", false), "Talos");
+    assert.equal(name(fork, upstreamUrl, false), "T3 Code");
+    assert.equal(name(upstream, upstreamUrl, true), "Talos");
+  });
+
   it.effect("updates Linux .deb installs and leaves other non-AppImage installs off", () =>
     Effect.gen(function* () {
       const linuxState = (packageType: string | undefined) =>

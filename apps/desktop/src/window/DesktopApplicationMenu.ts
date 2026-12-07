@@ -80,6 +80,7 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
   const electronDialog = yield* ElectronDialog.ElectronDialog;
   const result = yield* updates.check("menu");
   const updateState = result.state;
+  const releaseProductName = yield* updates.feedProductName;
 
   if (updateState.status === "up-to-date") {
     yield* electronDialog.showMessageBox({
@@ -97,9 +98,9 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       title: m(msg("Update available")),
       message:
         updateState.availableVersion === null
-          ? m(msg("A new version of {product} is available."), { product: PRODUCT_NAME })
+          ? m(msg("A new version of {product} is available."), { product: releaseProductName })
           : m(msg("{product} {version} is available."), {
-              product: PRODUCT_NAME,
+              product: releaseProductName,
               version: updateState.availableVersion,
             }),
       detail: m(msg("You're running {product} {version}."), {
@@ -120,9 +121,11 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       title: m(msg("Update downloading")),
       message:
         updateState.availableVersion === null
-          ? m(msg("A new version of {product} is already downloading."), { product: PRODUCT_NAME })
+          ? m(msg("A new version of {product} is already downloading."), {
+              product: releaseProductName,
+            })
           : m(msg("{product} {version} is already downloading."), {
-              product: PRODUCT_NAME,
+              product: releaseProductName,
               version: updateState.availableVersion,
             }),
       buttons: [m(msg("OK"))],
@@ -134,8 +137,13 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       title: m(msg("Update ready")),
       message:
         version === null
-          ? m(msg("A new version of {product} is ready to install."), { product: PRODUCT_NAME })
-          : m(msg("{product} {version} is ready to install."), { product: PRODUCT_NAME, version }),
+          ? m(msg("A new version of {product} is ready to install."), {
+              product: releaseProductName,
+            })
+          : m(msg("{product} {version} is ready to install."), {
+              product: releaseProductName,
+              version,
+            }),
       detail: m(
         msg("{product} will restart to install it. Any running tasks will be interrupted."),
         { product: PRODUCT_NAME },
