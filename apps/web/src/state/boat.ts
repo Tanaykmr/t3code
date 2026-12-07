@@ -89,6 +89,7 @@ export function useBoatGuestIds(enabled: boolean) {
 }
 
 const wakeCoordinator = createBoatWakeCoordinator();
+const isBoatWakeError = Schema.is(BoatWakeError);
 const pending = new Map<EnvironmentId, Promise<boolean>>();
 const DISCOVERY_TIMEOUT_MS = 4_000;
 
@@ -209,14 +210,13 @@ async function waitForBoatGuest(
     toastManager.add({
       type: "error",
       title: m(msg("Could not wake {name}", { name: server.displayName })),
-      description:
-        error instanceof BoatWakeError
-          ? error.reason === "timeout"
-            ? m(msg("The machine did not come online in time."))
-            : m(msg("The machine is no longer available."))
-          : error instanceof Error
-            ? error.message
-            : String(error),
+      description: isBoatWakeError(error)
+        ? error.reason === "timeout"
+          ? m(msg("The machine did not come online in time."))
+          : m(msg("The machine is no longer available."))
+        : error instanceof Error
+          ? error.message
+          : String(error),
     });
     return false;
   } finally {
