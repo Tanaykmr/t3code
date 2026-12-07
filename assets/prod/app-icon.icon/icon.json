@@ -1,31 +1,41 @@
 {
   "fill": {
-    "solid": "display-p3:0.00000,0.00000,0.00000,1.00000"
+    "solid": "display-p3:0.06400,0.17100,0.28600,1.00000"
   },
   "groups": [
     {
       "layers": [
         {
           "image-name": "text.svg",
-          "name": "Text",
+          "name": "Talos mark",
+          "glass": false,
           "position": {
-            "scale": 8.5,
-            "translation-in-points": [0, 0]
+            "scale": 8,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "image-name": "background.svg",
+          "name": "Blueprint",
+          "glass": false,
+          "position": {
+            "scale": 8,
+            "translation-in-points": [
+              0,
+              0
+            ]
           }
         }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.5
-      }
+      ]
     }
   ],
   "supported-platforms": {
-    "circles": ["watchOS"],
+    "circles": [
+      "watchOS"
+    ],
     "squares": "shared"
   }
 }
