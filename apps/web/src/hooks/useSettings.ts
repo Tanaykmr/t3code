@@ -39,6 +39,7 @@ import {
   resolveThemeHalf,
   subscribeToThemePreview,
   themeAllowsSidebarArtwork,
+  themeSidebarArtworkVariant,
 } from "~/themePalette";
 import {
   modelPreferencesMigrationPatch,
@@ -441,6 +442,18 @@ export function useEnvironmentIdentificationMode(): EnvironmentIdentificationMod
     paletteThemeActive: previewSidebarArtwork !== null || activeThemeDefinition !== null,
     paletteThemeAllowsArtwork: previewSidebarArtwork ?? themeAllowsSidebarArtwork(activeTheme),
   });
+}
+
+/** The art the active built-in theme shows in place of the channel's art, if any. */
+export function useThemeSidebarArtworkVariant(): "dev" | "nightly" | null {
+  const { resolvedTheme, theme, themeHalves } = useTheme();
+  const previewSidebarArtwork = useSyncExternalStore(
+    subscribeToThemePreview,
+    getThemePreviewSidebarArtwork,
+    () => null,
+  );
+  if (previewSidebarArtwork !== null) return null;
+  return themeSidebarArtworkVariant(resolveThemeHalf(theme, themeHalves, resolvedTheme));
 }
 
 export async function prepareModelPreferencesPatch(

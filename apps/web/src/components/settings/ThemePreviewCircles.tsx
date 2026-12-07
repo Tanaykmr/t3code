@@ -24,9 +24,11 @@ const THEME_PREVIEW_ROLES = [
   "messageAction",
 ] as const;
 type ThemePreviewRole = (typeof THEME_PREVIEW_ROLES)[number];
+type ThemePreviewArtwork = "dev" | "nightly";
 type ThemeCardPreview = {
   mode: ThemeAppearance;
   colors: Readonly<Record<ThemePreviewRole, string>>;
+  artwork?: ThemePreviewArtwork;
 };
 export type ThemeCardDefinition = {
   id: string;
@@ -91,8 +93,38 @@ export function getThemeCardDefinition(theme: ThemeDefinition): ThemeCardDefinit
           messageSurface: colors.messageSurface,
           messageAction: colors.messageAction,
         },
+        ...(theme.sidebarArtworkVariant ? { artwork: theme.sidebarArtworkVariant } : {}),
       };
     }),
+  };
+}
+
+const PREVIEW_STARS = [
+  [28, 30, 0.9],
+  [64, 22, 0.7],
+  [74, 58, 1.1],
+  [38, 70, 0.7],
+  [52, 46, 0.6],
+] as const;
+
+function themePreviewArtworkStyle(
+  artwork: ThemePreviewArtwork,
+  mode: ThemeAppearance,
+): CSSProperties {
+  if (artwork === "dev") {
+    const line = mode === "dark" ? "rgb(255 255 255 / 0.3)" : "rgb(30 60 160 / 0.26)";
+    return {
+      backgroundImage: `linear-gradient(${line} 1px, transparent 1px), linear-gradient(90deg, ${line} 1px, transparent 1px)`,
+      backgroundSize: "9px 9px",
+      backgroundPosition: "center",
+    };
+  }
+  const star = mode === "dark" ? "rgb(255 255 255 / 0.9)" : "rgb(60 50 160 / 0.7)";
+  return {
+    backgroundImage: PREVIEW_STARS.map(
+      ([x, y, radius]) =>
+        `radial-gradient(circle at ${x}% ${y}%, ${star} ${radius}px, transparent ${radius + 0.6}px)`,
+    ).join(", "),
   };
 }
 
@@ -122,10 +154,12 @@ function themePreviewEdgeShadow(mode: ThemeAppearance): string {
 export function ThemePreviewCircle({
   colors,
   mode,
+  artwork,
   className,
 }: {
   colors: ThemeCardPreviewColors;
   mode: ThemeAppearance;
+  artwork?: ThemePreviewArtwork | undefined;
   className?: string;
 }) {
   return (
@@ -145,6 +179,12 @@ export function ThemePreviewCircle({
           transform: `scale(${THEME_PREVIEW_RENDER_SPECS[mode].scale})`,
         }}
       />
+      {artwork ? (
+        <span
+          className="absolute inset-0 rounded-full"
+          style={themePreviewArtworkStyle(artwork, mode)}
+        />
+      ) : null}
     </span>
   );
 }
@@ -187,7 +227,7 @@ export function ThemePreviewCircles({
                 }}
                 type="button"
               >
-                <ThemePreviewCircle colors={preview.colors} mode={mode} />
+                <ThemePreviewCircle artwork={preview.artwork} colors={preview.colors} mode={mode} />
                 {isPicked ? (
                   <>
                     <span

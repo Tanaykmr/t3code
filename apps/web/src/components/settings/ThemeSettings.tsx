@@ -23,9 +23,11 @@ import {
   type ThemeDefinition,
   type ThemeHalves,
   T3_CHAT_THEME,
+  BLUEPRINT_THEME,
   EMBER_THEME,
   GROVE_THEME,
   IRIS_THEME,
+  NIGHT_SKY_THEME,
   OCEAN_THEME,
 } from "../../themePalette";
 import {
@@ -61,6 +63,8 @@ const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
+  BLUEPRINT_THEME,
+  NIGHT_SKY_THEME,
 ];
 
 function collectionVariantLabels(themes: ReadonlyArray<ThemeDefinition>): ReadonlyArray<string> {
@@ -211,6 +215,7 @@ function ThemeLibraryCard({
                           onMouseEnter={() => setRadialModeOpen(mode)}
                         >
                           <ThemePreviewCircle
+                            artwork={selected.preview.artwork}
                             colors={selected.preview.colors}
                             mode={selected.preview.mode}
                           />
@@ -296,6 +301,7 @@ function ThemeLibraryCard({
                                 >
                                   <span className="pointer-events-none scale-[0.43]">
                                     <ThemePreviewCircle
+                                      artwork={preview.artwork}
                                       colors={preview.colors}
                                       mode={preview.mode}
                                     />
@@ -1010,7 +1016,11 @@ export function ThemeLibrary({
                           key={preview.mode}
                         >
                           <span className="flex scale-75">
-                            <ThemePreviewCircle colors={preview.colors} mode={preview.mode} />
+                            <ThemePreviewCircle
+                              artwork={preview.artwork}
+                              colors={preview.colors}
+                              mode={preview.mode}
+                            />
                           </span>
                         </span>
                       ))}

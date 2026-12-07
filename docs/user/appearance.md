@@ -10,6 +10,12 @@ Customize T3 Code's theme, light/dark appearance, math rendering, motion, and cu
 - **Mobile**: Open **Settings → Appearance**. Mobile uses its own themes and text/code/terminal preferences and does not follow environment themes.
   - On Android 12+, **Material You** pulls colors from your wallpaper (configurable separately for light and dark), and **Material You Layout** controls Material You shapes and spacing independently of the theme.
 
+## Sidebar artwork
+
+Dev and Nightly builds identify themselves with artwork in the sidebar header. Choose the artwork, the version pill, or nothing in **Settings → Appearance → Environment identification**. Only built-in themes show artwork.
+
+The Blueprint and Night Sky themes bring their own artwork and show it on every build. When their artwork differs from your build's, for example Blueprint on a Nightly build, the version pill appears beside it. Pick a specific artwork, **Version pill**, or **None** to override the theme.
+
 ## Composer context
 
 Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts.

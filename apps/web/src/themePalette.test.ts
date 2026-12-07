@@ -27,6 +27,9 @@ import {
   serializeThemeFile,
   T3_CHAT_THEME,
   GROVE_THEME,
+  BLUEPRINT_THEME,
+  NIGHT_SKY_THEME,
+  themeSidebarArtworkVariant,
   updateCustomTheme,
   updateThemeColorFamily,
   CUSTOM_THEMES_STORAGE_KEY,
@@ -720,6 +723,15 @@ describe("context chip colors", () => {
       ).toBeGreaterThanOrEqual(5);
     }
     expect(toOklch(variables[contextChipColorVariable("file")])!.c).toBeGreaterThan(0.08);
+  });
+});
+
+describe("sidebar artwork", () => {
+  it("lets only built-in themes choose the sidebar header art", () => {
+    expect(themeSidebarArtworkVariant(BLUEPRINT_THEME.id)).toBe("dev");
+    expect(themeSidebarArtworkVariant(NIGHT_SKY_THEME.id)).toBe("nightly");
+    expect(themeSidebarArtworkVariant(GROVE_THEME.id)).toBeNull();
+    expect(themeSidebarArtworkVariant("system")).toBeNull();
   });
 });
 

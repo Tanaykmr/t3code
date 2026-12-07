@@ -1,4 +1,12 @@
-export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
+export const BUILT_IN_THEME_IDS = [
+  "t3-chat",
+  "grove",
+  "ocean",
+  "ember",
+  "iris",
+  "blueprint",
+  "night-sky",
+] as const;
 
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
 
@@ -102,6 +110,8 @@ export type ThemeDefinition = Readonly<{
   variants?: ThemeVariants;
   collection?: Readonly<{ id: string; label: string }>;
   sidebarArtwork?: boolean;
+  /** Sidebar header art this theme shows in place of the release channel's art. */
+  sidebarArtworkVariant?: "dev" | "nightly";
   managed?: boolean;
   /** Custom styles for web and desktop. */
   css?: string;
@@ -910,12 +920,372 @@ export const IRIS_THEME: ThemeDefinition = {
   sidebarArtwork: true,
 };
 
+const BLUEPRINT_CSS = `:root {
+  --blueprint-grid-minor: color-mix(in oklab, var(--app-theme-accent) 4.5%, transparent);
+  --blueprint-grid-major: color-mix(in oklab, var(--app-theme-accent) 9%, transparent);
+  --blueprint-glow: color-mix(in oklab, var(--app-theme-accent) 9%, transparent);
+  --blueprint-figure: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='250' height='150'><g fill='none' stroke='%23bfe0ff' stroke-opacity='0.5' stroke-linecap='round'><circle cx='125' cy='62' r='38' stroke-dasharray='4 5' stroke-width='1'/><circle cx='125' cy='62' r='22' stroke-width='0.8' stroke-opacity='0.35'/><path d='M125 14V110M77 62H173' stroke-width='0.7' stroke-opacity='0.4'/><path d='M87 132H163M87 127V137M163 127V137' stroke-width='0.9'/><path d='M40 30l6 6M46 30l-6 6M204 92h8M208 88v8' stroke-width='0.8'/></g></svg>");
+}
+:root:not(.dark) {
+  --blueprint-grid-minor: color-mix(in oklab, var(--app-theme-accent) 5%, transparent);
+  --blueprint-grid-major: color-mix(in oklab, var(--app-theme-accent) 9%, transparent);
+  --blueprint-glow: color-mix(in oklab, var(--app-theme-accent) 5%, transparent);
+  --blueprint-figure: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='250' height='150'><g fill='none' stroke='%232a5bd0' stroke-opacity='0.42' stroke-linecap='round'><circle cx='125' cy='62' r='38' stroke-dasharray='4 5' stroke-width='1'/><circle cx='125' cy='62' r='22' stroke-width='0.8' stroke-opacity='0.294'/><path d='M125 14V110M77 62H173' stroke-width='0.7' stroke-opacity='0.336'/><path d='M87 132H163M87 127V137M163 127V137' stroke-width='0.9'/><path d='M40 30l6 6M46 30l-6 6M204 92h8M208 88v8' stroke-width='0.8'/></g></svg>");
+}
+[data-workspace-area="conversation"],
+[data-excalidraw-panel] {
+  background-image:
+    radial-gradient(ellipse 70% 55% at 100% 0%, var(--blueprint-glow), transparent),
+    radial-gradient(ellipse 42% 70% at 50% 50%, color-mix(in oklab, var(--app-theme-canvas) 55%, transparent), transparent),
+    linear-gradient(var(--blueprint-grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--blueprint-grid-major) 1px, transparent 1px),
+    linear-gradient(var(--blueprint-grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--blueprint-grid-minor) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+  background-position: 0 0, 0 0, -1px -1px, -1px -1px, -1px -1px, -1px -1px;
+}
+[data-chat-empty-state] > p::before {
+  content: "";
+  display: block;
+  width: 250px;
+  height: 150px;
+  margin: 0 auto 12px;
+  background-image: var(--blueprint-figure);
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+[data-excalidraw-panel] canvas {
+  mix-blend-mode: multiply;
+}
+.dark [data-excalidraw-panel] canvas {
+  mix-blend-mode: screen;
+}`;
+
+export const BLUEPRINT_THEME: ThemeDefinition = {
+  id: "blueprint",
+  label: "Blueprint",
+  appearance: "light",
+  colors: {
+    canvas: "oklch(0.987 0.006 240)",
+    chrome: "oklch(0.987 0.006 240)",
+    toolbar: "oklch(0.987 0.006 240)",
+    toolbarForeground: "oklch(0.285 0.075 260)",
+    toolbarBorder: "oklch(0.885 0.03 245)",
+    toolbarControl: "oklch(0.945 0.02 243)",
+    toolbarControlForeground: "oklch(0.285 0.075 260)",
+    toolbarControlHover: "oklch(0.92 0.028 244)",
+    surface: "oklch(0.993 0.004 240)",
+    surfaceRaised: "oklch(0.972 0.01 242)",
+    surfaceOverlay: "oklch(0.993 0.004 240)",
+    text: "oklch(0.285 0.075 260)",
+    textMuted: "oklch(0.5 0.05 258)",
+    border: "oklch(0.885 0.03 245)",
+    input: "oklch(0.83 0.04 246)",
+    focus: "oklch(0.495 0.165 260)",
+    accent: "oklch(0.495 0.165 260)",
+    accentForeground: "oklch(0.99 0.004 240)",
+    secondary: "oklch(0.945 0.02 243)",
+    secondaryForeground: "oklch(0.285 0.075 260)",
+    muted: "oklch(0.955 0.015 243)",
+    mutedForeground: "oklch(0.5 0.05 258)",
+    placeholder: "oklch(0.56 0.04 255)",
+    secondaryLabel: "oklch(0.5 0.05 258)",
+    iconMuted: "oklch(0.56 0.04 255)",
+    error: "oklch(0.62 0.22 25)",
+    errorForeground: "oklch(0.5 0.19 27)",
+    errorSurface: "oklch(0.95 0.02 15)",
+    warning: "oklch(0.77 0.17 65)",
+    warningForeground: "oklch(0.53 0.14 50)",
+    warningSurface: "oklch(0.96 0.03 85)",
+    update: "oklch(0.495 0.165 260)",
+    updateForeground: "oklch(0.42 0.13 258)",
+    updateSurface: "oklch(0.925 0.035 245)",
+    accentSurface: "oklch(0.925 0.035 245)",
+    accentSurfaceForeground: "oklch(0.285 0.075 260)",
+    messageSurface: "oklch(0.925 0.035 245)",
+    messageForeground: "oklch(0.285 0.075 260)",
+    messageAction: "oklch(0.495 0.165 260)",
+    messageActionForeground: "oklch(0.99 0.004 240)",
+    messageActionHover: "oklch(0.445 0.155 261)",
+    codeBackground: "oklch(0.968 0.012 243)",
+    codeForeground: "oklch(0.285 0.075 260)",
+    searchMatchBackground: "oklch(0.915 0.11 85)",
+    searchMatchForeground: "oklch(0.216164 0.028283 77.423)",
+    searchMatchActiveBackground: "oklch(0.774202 0.151946 74.331)",
+    searchMatchActiveForeground: "oklch(0.216164 0.028283 77.423)",
+    sidebar: "oklch(0.962 0.016 242)",
+    sidebarForeground: "oklch(0.285 0.075 260)",
+    sidebarMutedForeground: "oklch(0.5 0.05 258)",
+    sidebarControlSurface: "oklch(0.92 0.025 244)",
+    sidebarRowHover: "oklch(0.935 0.026 244)",
+    sidebarRowActive: "oklch(0.91 0.036 245)",
+    sidebarRowSelected: "oklch(0.895 0.042 246)",
+    sidebarBorder: "oklch(0.885 0.03 245)",
+    terminalBackground: "oklch(0.968 0.012 243)",
+    terminalForeground: "oklch(0.285 0.075 260)",
+    terminalCursor: "oklch(0.495 0.165 260)",
+    terminalSelection: "oklch(0.88 0.045 246)",
+    terminalScrollbar: "oklch(0.8 0.025 248)",
+    terminalScrollbarHover: "oklch(0.72 0.03 250)",
+  },
+  variants: {
+    dark: {
+      canvas: "oklch(0.262 0.062 255)",
+      chrome: "oklch(0.262 0.062 255)",
+      toolbar: "oklch(0.262 0.062 255)",
+      toolbarForeground: "oklch(0.962 0.014 235)",
+      toolbarBorder: "oklch(0.395 0.07 250)",
+      toolbarControl: "oklch(0.32 0.068 252)",
+      toolbarControlForeground: "oklch(0.962 0.014 235)",
+      toolbarControlHover: "oklch(0.36 0.072 250)",
+      surface: "oklch(0.285 0.064 254)",
+      surfaceRaised: "oklch(0.315 0.066 253)",
+      surfaceOverlay: "oklch(0.335 0.066 252)",
+      text: "oklch(0.962 0.014 235)",
+      textMuted: "oklch(0.79 0.04 240)",
+      border: "oklch(0.395 0.07 250)",
+      input: "oklch(0.46 0.075 248)",
+      focus: "oklch(0.84 0.105 222)",
+      accent: "oklch(0.84 0.105 222)",
+      accentForeground: "oklch(0.24 0.06 256)",
+      secondary: "oklch(0.33 0.066 252)",
+      secondaryForeground: "oklch(0.962 0.014 235)",
+      muted: "oklch(0.3 0.064 253)",
+      mutedForeground: "oklch(0.79 0.04 240)",
+      placeholder: "oklch(0.72 0.045 242)",
+      secondaryLabel: "oklch(0.79 0.04 240)",
+      iconMuted: "oklch(0.72 0.045 242)",
+      error: "oklch(0.68 0.19 22)",
+      errorForeground: "oklch(0.78 0.13 20)",
+      errorSurface: "oklch(0.31 0.06 10)",
+      warning: "oklch(0.8 0.15 75)",
+      warningForeground: "oklch(0.86 0.13 82)",
+      warningSurface: "oklch(0.33 0.05 80)",
+      update: "oklch(0.84 0.105 222)",
+      updateForeground: "oklch(0.88 0.07 222)",
+      updateSurface: "oklch(0.36 0.075 240)",
+      accentSurface: "oklch(0.355 0.078 248)",
+      accentSurfaceForeground: "oklch(0.962 0.014 235)",
+      messageSurface: "oklch(0.355 0.078 248)",
+      messageForeground: "oklch(0.962 0.014 235)",
+      messageAction: "oklch(0.84 0.105 222)",
+      messageActionForeground: "oklch(0.24 0.06 256)",
+      messageActionHover: "oklch(0.88 0.09 220)",
+      codeBackground: "oklch(0.215 0.052 257)",
+      codeForeground: "oklch(0.95 0.016 235)",
+      searchMatchBackground: "oklch(0.55 0.1 85)",
+      searchMatchForeground: "oklch(0.97 0 0)",
+      searchMatchActiveBackground: "oklch(0.774202 0.151946 74.331)",
+      searchMatchActiveForeground: "oklch(0.216164 0.028283 77.423)",
+      sidebar: "oklch(0.232 0.058 257)",
+      sidebarForeground: "oklch(0.962 0.014 235)",
+      sidebarMutedForeground: "oklch(0.79 0.04 240)",
+      sidebarControlSurface: "oklch(0.31 0.066 252)",
+      sidebarRowHover: "oklch(0.285 0.066 252)",
+      sidebarRowActive: "oklch(0.32 0.074 250)",
+      sidebarRowSelected: "oklch(0.345 0.08 248)",
+      sidebarBorder: "oklch(0.395 0.07 250)",
+      terminalBackground: "oklch(0.215 0.052 257)",
+      terminalForeground: "oklch(0.95 0.016 235)",
+      terminalCursor: "oklch(0.84 0.105 222)",
+      terminalSelection: "oklch(0.4 0.085 245)",
+      terminalScrollbar: "oklch(0.48 0.05 248)",
+      terminalScrollbarHover: "oklch(0.58 0.05 246)",
+    },
+  },
+  sidebarArtwork: true,
+  sidebarArtworkVariant: "dev",
+  css: BLUEPRINT_CSS,
+};
+
+const NIGHT_SKY_CSS = `:root {
+  --night-sky-stars: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><g fill='%23e8e6ff'><circle cx='55' cy='198' r='0.7' fill-opacity='0.40'/><circle cx='14' cy='185' r='0.6' fill-opacity='0.17'/><circle cx='19' cy='213' r='0.9' fill-opacity='0.30'/><circle cx='100' cy='120' r='0.7' fill-opacity='0.36'/><circle cx='169' cy='93' r='0.7' fill-opacity='0.38'/><circle cx='81' cy='106' r='0.5' fill-opacity='0.35'/><circle cx='181' cy='80' r='0.5' fill-opacity='0.42'/><circle cx='30' cy='100' r='0.7' fill-opacity='0.19'/><circle cx='28' cy='136' r='0.8' fill-opacity='0.18'/><circle cx='132' cy='200' r='0.6' fill-opacity='0.31'/><circle cx='79' cy='70' r='0.7' fill-opacity='0.35'/><circle cx='70' cy='38' r='0.8' fill-opacity='0.32'/><circle cx='84' cy='215' r='0.7' fill-opacity='0.21'/><circle cx='58' cy='199' r='0.7' fill-opacity='0.29'/></g></svg>");
+  --night-sky-bright-stars: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='530' height='530'><g fill='%23fff6dc'><circle cx='133' cy='51' r='0.8' fill-opacity='0.64'/><circle cx='27' cy='422' r='1.2' fill-opacity='0.36'/><circle cx='149' cy='193' r='1.2' fill-opacity='0.69'/><circle cx='472' cy='208' r='0.8' fill-opacity='0.69'/><circle cx='242' cy='413' r='1.1' fill-opacity='0.40'/><circle cx='499' cy='520' r='0.9' fill-opacity='0.51'/><circle cx='344' cy='506' r='1.1' fill-opacity='0.49'/></g></svg>");
+  --night-sky-constellation: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='250' height='150'><g stroke='%23efeaff' stroke-linecap='round' fill='none'><path d='M18 120L62 92L104 104L148 64L196 78L232 30M148 64L170 128' stroke-opacity='0.32' stroke-width='0.8' stroke-dasharray='2 4'/><g stroke-opacity='0.44999999999999996'><path d='M232 22v16M224 30h16M148 58v12M142 64h12' stroke-width='0.7'/></g></g><g fill='%23efeaff' fill-opacity='0.75'><circle cx='18' cy='120' r='1.4'/><circle cx='62' cy='92' r='1.4'/><circle cx='104' cy='104' r='1.4'/><circle cx='148' cy='64' r='2'/><circle cx='196' cy='78' r='1.4'/><circle cx='232' cy='30' r='2'/><circle cx='170' cy='128' r='1.4'/></g></svg>");
+  --night-sky-glow: color-mix(in oklab, var(--app-theme-accent) 13%, transparent);
+  --night-sky-haze: color-mix(in oklab, oklch(0.62 0.21 306) 8%, transparent);
+}
+:root:not(.dark) {
+  --night-sky-stars: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><g fill='%233d3a9e'><circle cx='55' cy='198' r='0.8' fill-opacity='0.38'/><circle cx='14' cy='185' r='0.7' fill-opacity='0.19'/><circle cx='19' cy='213' r='0.9' fill-opacity='0.30'/><circle cx='100' cy='120' r='0.8' fill-opacity='0.35'/><circle cx='169' cy='93' r='0.7' fill-opacity='0.37'/><circle cx='81' cy='106' r='0.5' fill-opacity='0.34'/><circle cx='181' cy='80' r='0.6' fill-opacity='0.40'/><circle cx='30' cy='100' r='0.7' fill-opacity='0.20'/><circle cx='28' cy='136' r='0.8' fill-opacity='0.20'/><circle cx='132' cy='200' r='0.6' fill-opacity='0.31'/><circle cx='79' cy='70' r='0.7' fill-opacity='0.34'/><circle cx='70' cy='38' r='0.9' fill-opacity='0.32'/><circle cx='84' cy='215' r='0.7' fill-opacity='0.22'/><circle cx='58' cy='199' r='0.8' fill-opacity='0.29'/></g></svg>");
+  --night-sky-bright-stars: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='530' height='530'><g fill='%235b3fb0'><circle cx='133' cy='51' r='0.8' fill-opacity='0.46'/><circle cx='27' cy='422' r='1.2' fill-opacity='0.29'/><circle cx='149' cy='193' r='1.2' fill-opacity='0.49'/><circle cx='472' cy='208' r='0.8' fill-opacity='0.49'/><circle cx='242' cy='413' r='1.1' fill-opacity='0.31'/><circle cx='499' cy='520' r='0.9' fill-opacity='0.38'/><circle cx='344' cy='506' r='1.1' fill-opacity='0.37'/></g></svg>");
+  --night-sky-constellation: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='250' height='150'><g stroke='%234a3fb0' stroke-linecap='round' fill='none'><path d='M18 120L62 92L104 104L148 64L196 78L232 30M148 64L170 128' stroke-opacity='0.35' stroke-width='0.8' stroke-dasharray='2 4'/><g stroke-opacity='0.33'><path d='M232 22v16M224 30h16M148 58v12M142 64h12' stroke-width='0.7'/></g></g><g fill='%234a3fb0' fill-opacity='0.55'><circle cx='18' cy='120' r='1.4'/><circle cx='62' cy='92' r='1.4'/><circle cx='104' cy='104' r='1.4'/><circle cx='148' cy='64' r='2'/><circle cx='196' cy='78' r='1.4'/><circle cx='232' cy='30' r='2'/><circle cx='170' cy='128' r='1.4'/></g></svg>");
+  --night-sky-glow: color-mix(in oklab, var(--app-theme-accent) 7%, transparent);
+  --night-sky-haze: color-mix(in oklab, oklch(0.75 0.12 330) 7%, transparent);
+}
+[data-workspace-area="conversation"],
+[data-excalidraw-panel] {
+  background-image:
+    radial-gradient(ellipse 60% 50% at 92% 0%, var(--night-sky-glow), transparent),
+    radial-gradient(ellipse 50% 40% at 0% 100%, var(--night-sky-haze), transparent),
+    var(--night-sky-bright-stars),
+    var(--night-sky-stars);
+  background-size: 100% 100%, 100% 100%, 530px 530px, 220px 220px;
+  background-repeat: no-repeat, no-repeat, repeat, repeat;
+}
+[data-chat-empty-state] > p::before {
+  content: "";
+  display: block;
+  width: 250px;
+  height: 150px;
+  margin: 0 auto 12px;
+  background-image: var(--night-sky-constellation);
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+[data-excalidraw-panel] canvas {
+  mix-blend-mode: multiply;
+}
+.dark [data-excalidraw-panel] canvas {
+  mix-blend-mode: screen;
+}`;
+
+export const NIGHT_SKY_THEME: ThemeDefinition = {
+  id: "night-sky",
+  label: "Night Sky",
+  appearance: "light",
+  colors: {
+    canvas: "oklch(0.982 0.007 285)",
+    chrome: "oklch(0.982 0.007 285)",
+    toolbar: "oklch(0.982 0.007 285)",
+    toolbarForeground: "oklch(0.26 0.07 282)",
+    toolbarBorder: "oklch(0.885 0.025 285)",
+    toolbarControl: "oklch(0.94 0.02 285)",
+    toolbarControlForeground: "oklch(0.26 0.07 282)",
+    toolbarControlHover: "oklch(0.915 0.028 285)",
+    surface: "oklch(0.992 0.004 285)",
+    surfaceRaised: "oklch(0.968 0.01 285)",
+    surfaceOverlay: "oklch(0.992 0.004 285)",
+    text: "oklch(0.26 0.07 282)",
+    textMuted: "oklch(0.5 0.05 282)",
+    border: "oklch(0.885 0.025 285)",
+    input: "oklch(0.83 0.035 285)",
+    focus: "oklch(0.5 0.17 280)",
+    accent: "oklch(0.5 0.17 280)",
+    accentForeground: "oklch(0.99 0.004 285)",
+    secondary: "oklch(0.94 0.02 285)",
+    secondaryForeground: "oklch(0.26 0.07 282)",
+    muted: "oklch(0.952 0.015 285)",
+    mutedForeground: "oklch(0.5 0.05 282)",
+    placeholder: "oklch(0.56 0.04 282)",
+    secondaryLabel: "oklch(0.5 0.05 282)",
+    iconMuted: "oklch(0.56 0.04 282)",
+    error: "oklch(0.62 0.22 25)",
+    errorForeground: "oklch(0.5 0.19 27)",
+    errorSurface: "oklch(0.95 0.02 15)",
+    warning: "oklch(0.77 0.17 65)",
+    warningForeground: "oklch(0.53 0.14 50)",
+    warningSurface: "oklch(0.96 0.03 85)",
+    update: "oklch(0.5 0.17 280)",
+    updateForeground: "oklch(0.42 0.14 280)",
+    updateSurface: "oklch(0.925 0.035 285)",
+    accentSurface: "oklch(0.925 0.035 285)",
+    accentSurfaceForeground: "oklch(0.26 0.07 282)",
+    messageSurface: "oklch(0.925 0.035 285)",
+    messageForeground: "oklch(0.26 0.07 282)",
+    messageAction: "oklch(0.5 0.17 280)",
+    messageActionForeground: "oklch(0.99 0.004 285)",
+    messageActionHover: "oklch(0.45 0.16 281)",
+    codeBackground: "oklch(0.963 0.013 285)",
+    codeForeground: "oklch(0.26 0.07 282)",
+    searchMatchBackground: "oklch(0.915 0.11 85)",
+    searchMatchForeground: "oklch(0.216164 0.028283 77.423)",
+    searchMatchActiveBackground: "oklch(0.774202 0.151946 74.331)",
+    searchMatchActiveForeground: "oklch(0.216164 0.028283 77.423)",
+    sidebar: "oklch(0.955 0.018 285)",
+    sidebarForeground: "oklch(0.26 0.07 282)",
+    sidebarMutedForeground: "oklch(0.5 0.05 282)",
+    sidebarControlSurface: "oklch(0.915 0.026 285)",
+    sidebarRowHover: "oklch(0.93 0.026 285)",
+    sidebarRowActive: "oklch(0.905 0.036 285)",
+    sidebarRowSelected: "oklch(0.89 0.042 285)",
+    sidebarBorder: "oklch(0.885 0.025 285)",
+    terminalBackground: "oklch(0.963 0.013 285)",
+    terminalForeground: "oklch(0.26 0.07 282)",
+    terminalCursor: "oklch(0.5 0.17 280)",
+    terminalSelection: "oklch(0.88 0.045 285)",
+    terminalScrollbar: "oklch(0.8 0.025 285)",
+    terminalScrollbarHover: "oklch(0.72 0.03 285)",
+  },
+  variants: {
+    dark: {
+      canvas: "oklch(0.195 0.045 276)",
+      chrome: "oklch(0.195 0.045 276)",
+      toolbar: "oklch(0.195 0.045 276)",
+      toolbarForeground: "oklch(0.955 0.014 275)",
+      toolbarBorder: "oklch(0.33 0.055 280)",
+      toolbarControl: "oklch(0.25 0.05 278)",
+      toolbarControlForeground: "oklch(0.955 0.014 275)",
+      toolbarControlHover: "oklch(0.29 0.058 280)",
+      surface: "oklch(0.215 0.047 277)",
+      surfaceRaised: "oklch(0.245 0.05 278)",
+      surfaceOverlay: "oklch(0.265 0.052 279)",
+      text: "oklch(0.955 0.014 275)",
+      textMuted: "oklch(0.77 0.035 278)",
+      border: "oklch(0.33 0.055 280)",
+      input: "oklch(0.4 0.06 280)",
+      focus: "oklch(0.8 0.11 280)",
+      accent: "oklch(0.8 0.11 280)",
+      accentForeground: "oklch(0.19 0.05 280)",
+      secondary: "oklch(0.26 0.052 279)",
+      secondaryForeground: "oklch(0.955 0.014 275)",
+      muted: "oklch(0.235 0.048 278)",
+      mutedForeground: "oklch(0.77 0.035 278)",
+      placeholder: "oklch(0.69 0.04 280)",
+      secondaryLabel: "oklch(0.77 0.035 278)",
+      iconMuted: "oklch(0.69 0.04 280)",
+      error: "oklch(0.68 0.19 18)",
+      errorForeground: "oklch(0.78 0.13 16)",
+      errorSurface: "oklch(0.27 0.06 5)",
+      warning: "oklch(0.8 0.15 75)",
+      warningForeground: "oklch(0.86 0.13 82)",
+      warningSurface: "oklch(0.29 0.045 75)",
+      update: "oklch(0.8 0.11 280)",
+      updateForeground: "oklch(0.87 0.07 280)",
+      updateSurface: "oklch(0.3 0.075 280)",
+      accentSurface: "oklch(0.3 0.075 282)",
+      accentSurfaceForeground: "oklch(0.955 0.014 275)",
+      messageSurface: "oklch(0.3 0.075 282)",
+      messageForeground: "oklch(0.955 0.014 275)",
+      messageAction: "oklch(0.8 0.11 280)",
+      messageActionForeground: "oklch(0.19 0.05 280)",
+      messageActionHover: "oklch(0.85 0.09 280)",
+      codeBackground: "oklch(0.155 0.036 278)",
+      codeForeground: "oklch(0.94 0.016 275)",
+      searchMatchBackground: "oklch(0.55 0.1 85)",
+      searchMatchForeground: "oklch(0.97 0 0)",
+      searchMatchActiveBackground: "oklch(0.774202 0.151946 74.331)",
+      searchMatchActiveForeground: "oklch(0.216164 0.028283 77.423)",
+      sidebar: "oklch(0.17 0.042 280)",
+      sidebarForeground: "oklch(0.955 0.014 275)",
+      sidebarMutedForeground: "oklch(0.77 0.035 278)",
+      sidebarControlSurface: "oklch(0.25 0.05 279)",
+      sidebarRowHover: "oklch(0.225 0.052 280)",
+      sidebarRowActive: "oklch(0.26 0.062 281)",
+      sidebarRowSelected: "oklch(0.285 0.07 282)",
+      sidebarBorder: "oklch(0.33 0.055 280)",
+      terminalBackground: "oklch(0.155 0.036 278)",
+      terminalForeground: "oklch(0.94 0.016 275)",
+      terminalCursor: "oklch(0.8 0.11 280)",
+      terminalSelection: "oklch(0.34 0.08 282)",
+      terminalScrollbar: "oklch(0.42 0.04 280)",
+      terminalScrollbarHover: "oklch(0.52 0.04 280)",
+    },
+  },
+  sidebarArtwork: true,
+  sidebarArtworkVariant: "nightly",
+  css: NIGHT_SKY_CSS,
+};
+
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
+  BLUEPRINT_THEME,
+  NIGHT_SKY_THEME,
 ];
 
 export function getThemeColorsForAppearance(
