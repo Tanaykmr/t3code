@@ -80,17 +80,11 @@ export function useBoatMachinePicker({
     canManage: (id) => manageable.has(id),
     nowMs: 0,
   });
-  const managedIds = new Set<EnvironmentId>();
-  if (draftId !== null) {
-    for (const entry of environments) {
-      if (entry.serverConfig?.boatGuestIdle === true) managedIds.add(entry.environmentId);
-    }
-    for (const { snapshot } of controllers) {
-      for (const { guestEnvironmentId } of snapshot.servers) {
-        if (guestEnvironmentId !== null) managedIds.add(guestEnvironmentId);
-      }
-    }
-  }
+  const managedIds = new Set(
+    rows.flatMap(({ server: { guestEnvironmentId } }) =>
+      guestEnvironmentId === null ? [] : [guestEnvironmentId],
+    ),
+  );
   const canCreate =
     (scratch || canSetUpProject) &&
     configured.some(

@@ -1,4 +1,4 @@
-import { RegistryContext } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   BoatManagedId,
   EnvironmentId,
@@ -19,7 +19,6 @@ import { SharedTooltipProvider } from "./ui/shared-tooltip";
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   environmentChange: vi.fn(),
-  environments: [] as ReadonlyArray<EnvironmentPresentation>,
   canManage: true,
 }));
 
@@ -62,7 +61,7 @@ const machine = (
 
 vi.mock(import("../state/environments"), async (original) => ({
   ...(await original()),
-  useEnvironments: (() => ({ environments: mocks.environments })) as never,
+  useEnvironments: (() => ({ environments: useAtomValue(environmentsAtom) })) as never,
 }));
 vi.mock(import("../state/session"), async (original) => ({
   ...(await original()),
@@ -91,6 +90,7 @@ vi.mock(import("../state/use-atom-command"), async (original) => ({
 }));
 
 const liveSnapshot = Atom.make<AsyncResult.AsyncResult<BoatSnapshot, never>>(AsyncResult.initial());
+const environmentsAtom = Atom.make<ReadonlyArray<EnvironmentPresentation>>([]);
 const controller = {
   environmentId: owner,
   label: "Local",
@@ -102,7 +102,7 @@ const guest = (id: EnvironmentId, phase = "connected") =>
   ({
     environmentId: id,
     entry: { enabled: true },
-    serverConfig: {},
+    serverConfig: { boatGuestIdle: true },
     connection: { phase },
   }) as EnvironmentPresentation;
 const title = "New Boat machine…";
@@ -110,9 +110,10 @@ const pickerTrigger = () => page.getByRole("combobox", { name: "Run on" });
 
 function Picker() {
   const [environmentId, setEnvironmentId] = useState(owner);
+  const environments = useAtomValue(environmentsAtom);
   const options = [
     option(owner, "Local"),
-    ...mocks.environments
+    ...environments
       .filter((entry) => entry.environmentId !== owner)
       .map((entry) => option(entry.environmentId, entry.environmentId)),
   ];
@@ -154,8 +155,8 @@ function setup({ configured = true, canManage = true } = {}) {
   mocks.canManage = canManage;
   mocks.create.mockReset();
   mocks.environmentChange.mockReset();
-  mocks.environments = [controller, guest(running), guest(stopped, "offline")];
   const registry = AtomRegistry.make();
+  registry.set(environmentsAtom, [controller, guest(running), guest(stopped, "offline")]);
   registry.set(
     liveSnapshot,
     AsyncResult.success({
@@ -220,10 +221,9 @@ it("creates from the picker and selects only once the guest is running and conne
   );
   await screen.rerender(fixture.view());
   expect(mocks.environmentChange).not.toHaveBeenCalled();
-  mocks.environments = [controller, guest(created)];
-  await screen.rerender(fixture.view());
-  expect(mocks.environmentChange).toHaveBeenCalledExactlyOnceWith(created);
+  fixture.registry.set(environmentsAtom, [controller, guest(created)]);
   await expect.element(pickerTrigger()).toHaveTextContent("My new box");
+  expect(mocks.environmentChange).toHaveBeenCalledExactlyOnceWith(created);
   await expect.element(prompt).toHaveValue("Keep this prompt");
 });
 
@@ -235,6 +235,17 @@ it("hides Boat rows and creation when the controller has no configured key", asy
   expect(page.getByRole("option", { name: title }).query()).toBeNull();
   expect(page.getByText("Boat machines").query()).toBeNull();
   expect(page.getByText("Sleep box").query()).toBeNull();
+  await expect.element(page.getByRole("option", { name: "running" })).toBeEnabled();
+});
+
+it("keeps a directly paired guest selectable without a controller connection", async () => {
+  using fixture = setup();
+  fixture.registry.set(environmentsAtom, [guest(running)]);
+  await using screen = await render(fixture.view());
+  await screen.getByRole("combobox", { name: "Run on" }).click();
+  await page.getByRole("option", { name: "running" }).click();
+  await expect.element(pickerTrigger()).toHaveTextContent("running");
+  expect(page.getByText("Boat machines").query()).toBeNull();
 });
 
 it("does not offer creation or waking a stopped machine without maintenance access", async () => {
