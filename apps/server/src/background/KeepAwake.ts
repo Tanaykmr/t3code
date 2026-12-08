@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -66,7 +67,7 @@ export function inhibitorCommand(
         command: "systemd-inhibit",
         args: [
           "--what=sleep",
-          "--who=T3 Code",
+          `--who=${PRODUCT_NAME}`,
           "--why=Agents are working",
           "--mode=block",
           // systemd-inhibit starts this only after logind grants the lock.

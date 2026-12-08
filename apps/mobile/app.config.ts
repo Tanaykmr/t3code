@@ -1,5 +1,6 @@
 import type { ExpoConfig } from "expo/config";
 
+import { PRODUCT_NAME } from "../../packages/shared/src/productBrand.ts";
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { TALOS } from "../../scripts/lib/native-brand.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
@@ -51,7 +52,7 @@ const RELEASE_ASSETS = {
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.productionIconComposerProject),
   splashIcon: fromRepoRoot(BRAND_ASSET_PATHS.productionIosIconPng),
   androidAdaptiveForeground,
-  androidAdaptiveBackgroundColor: "#000000",
+  androidAdaptiveBackgroundColor: "#102C49",
   androidAdaptiveBackgroundImage: undefined,
   androidSplashIcon: "./assets/android-splash-icon-prod.png",
   androidMonochromeIcon: "./assets/android-icon-mark.png",
@@ -61,7 +62,7 @@ const RELEASE_ASSETS = {
 
 const VARIANT_CONFIG = {
   development: {
-    appName: "T3 Code Dev",
+    appName: `${PRODUCT_NAME} Dev`,
     scheme: "t3code-dev",
     iosBundleIdentifier: "com.t3tools.t3code.dev",
     androidPackage: "com.t3tools.t3code.dev",
@@ -69,7 +70,7 @@ const VARIANT_CONFIG = {
     assets: DEVELOPMENT_ASSETS,
   },
   preview: {
-    appName: "T3 Code Preview",
+    appName: `${PRODUCT_NAME} Preview`,
     scheme: "t3code-preview",
     iosBundleIdentifier: "com.t3tools.t3code.preview",
     androidPackage: "com.t3tools.t3code.preview",
@@ -77,7 +78,7 @@ const VARIANT_CONFIG = {
     assets: PREVIEW_ASSETS,
   },
   production: {
-    appName: "T3 Code",
+    appName: PRODUCT_NAME,
     scheme: "t3code",
     iosBundleIdentifier: "com.t3tools.t3code",
     androidPackage: "com.t3tools.t3code",
@@ -106,7 +107,7 @@ const {
   isTalos,
   bundleIdentifier: iosBundleIdentifier,
 } = iosIdentity;
-const appName = isTalos ? TALOS.name : variant.appName;
+const appName = isTalos ? PRODUCT_NAME : variant.appName;
 // Observe's native side can dispatch before JS starts; `.invalid` never resolves (RFC 6761).
 const observeEndpointUrl =
   !isTalos && repoEnv.T3CODE_RELAY_URL?.trim()
@@ -134,7 +135,7 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
       {
         name: "SubscriptionUsage",
         displayName: "Subscription usage",
-        description: "Subscription quotas from your connected T3 Code environments.",
+        description: "Subscription quotas from your connected environments.",
         ios: {
           configuration: {
             title: "Subscription usage",
@@ -186,7 +187,7 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
       {
         name: "AgentActivity",
         displayName: "Agent Activity",
-        description: "Shows the current state of active T3 Code agents.",
+        description: "Shows the current state of your active agents.",
         android: null,
         ios: {
           supportedFamilies: ["systemSmall", "systemMedium", "accessoryRectangular"],
@@ -274,7 +275,7 @@ const config: ExpoConfig = {
       NSAppTransportSecurity: {
         NSAllowsArbitraryLoads: true,
       },
-      NSLocalNetworkUsageDescription: `Allow ${appName} to connect to T3 Code servers on your local network or tailnet.`,
+      NSLocalNetworkUsageDescription: `Allow ${appName} to connect to servers on your local network or tailnet.`,
       // Built with the iOS 27 SDK, only view controllers can hide or style the status bar.
       UIViewControllerBasedStatusBarAppearance: true,
       NSPhotoLibraryAddUsageDescription: `Allow ${appName} to save images to your photo library.`,

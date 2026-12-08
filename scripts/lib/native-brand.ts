@@ -1,5 +1,4 @@
 export const TALOS = {
-  name: "Talos",
   bundleId: "com.tanaykmr.talos",
   scheme: "talos",
   homeDirectoryName: ".talos",

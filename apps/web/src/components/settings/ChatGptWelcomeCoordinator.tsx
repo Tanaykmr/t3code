@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { useAtomValue } from "@effect/atom-react";
 import { usesChatGptSharing } from "@t3tools/shared/usageLimits";
 import { T, Var } from "gt-react";
@@ -70,8 +71,8 @@ export function ChatGptWelcomeCoordinator() {
           </DialogTitle>
           <DialogDescription>
             <T>
-              Eligible usage in T3 Code uses your ChatGPT plan. Manage your shared usage and any
-              credit settings in ChatGPT.
+              Eligible usage in <Var>{PRODUCT_NAME}</Var> uses your ChatGPT plan. Manage your shared
+              usage and any credit settings in ChatGPT.
             </T>
           </DialogDescription>
           <p className="text-xs text-muted-foreground">

@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - Effect has no incremental digest.
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import {
   ProviderDriverKind,
   type ProviderInstallState,
@@ -388,7 +389,7 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
       return executable;
     },
     Effect.mapError(
-      wrapFailure("resolve", "Codex is not installed in T3 Code. Install it to continue."),
+      wrapFailure("resolve", `Codex is not installed in ${PRODUCT_NAME}. Install it to continue.`),
     ),
   );
   const acquire = Effect.fn("CodexInstallation.acquire")(function* () {

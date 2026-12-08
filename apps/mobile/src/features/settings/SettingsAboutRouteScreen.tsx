@@ -4,6 +4,12 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import * as Application from "expo-application";
 import Constants from "expo-constants";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import {
+  FORK_REPOSITORY_URL,
+  LICENSE_URL,
+  PRODUCT_NAME,
+  TRADEMARK_POLICY_URL,
+} from "@t3tools/shared/productBrand";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useDeadlinePassed } from "../../lib/clock";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import {
   type AppUpdateCheckState,
   isAppUpdateCheckAvailable,
@@ -35,6 +42,36 @@ export function SettingsAboutRouteScreen() {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         <AppSettingsSection />
+        <SettingsSection
+          title={PRODUCT_NAME}
+          footer={gt(
+            "{product} is an independent fork of T3 Code and is not affiliated with T3 Tools.",
+            {
+              product: PRODUCT_NAME,
+            },
+          )}
+        >
+          <SettingsRow
+            icon="safari"
+            label={gt("Source code")}
+            onPress={() => void tryOpenExternalUrl(FORK_REPOSITORY_URL)}
+          />
+          <SettingsRow
+            icon="safari"
+            label={gt("Upstream T3 Code")}
+            onPress={() => void tryOpenExternalUrl("https://github.com/pingdotgg/t3code")}
+          />
+          <SettingsRow
+            icon="doc.text"
+            label={gt("MIT License")}
+            onPress={() => void tryOpenExternalUrl(LICENSE_URL)}
+          />
+          <SettingsRow
+            icon="doc.text"
+            label={gt("Trademark policy")}
+            onPress={() => void tryOpenExternalUrl(TRADEMARK_POLICY_URL)}
+          />
+        </SettingsSection>
       </ScrollView>
     </SettingsScreen>
   );

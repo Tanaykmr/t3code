@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off - Playwright callbacks run outside the Effect runtime.
 // Screencasts ignore emulated device scale; real 2x keeps captures sharp.
 // --disable-gpu uses cheaper software compositing while preserving SwiftShader WebGL.
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import {
   BrowserProfile,
   BrowserProfileId,
@@ -3003,8 +3004,7 @@ const make = Effect.gen(function* () {
         if (tab.desktopResizeUndrawn) {
           throw new ServerBrowserPage.ServerBrowserOperationError({
             tag: "PreviewAutomationExecutionError",
-            message:
-              "The desktop did not draw the page at the new size. Show or restore the T3 Code window and try again.",
+            message: `The desktop did not draw the page at the new size. Show or restore the ${PRODUCT_NAME} window and try again.`,
           });
         }
         // Only a read after the draw, with no page resize or load during it, measures this resize.
@@ -3721,7 +3721,7 @@ const make = Effect.gen(function* () {
     (yield* PreviewBrowserHost.sandboxBlocked)
   ) {
     yield* Effect.logWarning(
-      `This host blocks the sandbox T3's browser runs in, so browser tabs and HTML previews will not start. Run \`${setupCommand}\` once to allow it.`,
+      `This host blocks the sandbox ${PRODUCT_NAME}'s browser runs in, so browser tabs and HTML previews will not start. Run \`${setupCommand}\` once to allow it.`,
     );
   }
 

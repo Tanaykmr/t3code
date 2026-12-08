@@ -62,6 +62,7 @@ const layerElectronApp = Layer.succeed(ElectronApp.ElectronApp, {
 
 interface MenuServices {
   readonly checkResult?: DesktopUpdateCheckResult;
+  readonly feedProductName?: string;
   readonly shownMessageBox?: Deferred.Deferred<Electron.MessageBoxOptions>;
 }
 
@@ -76,9 +77,10 @@ const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
     showErrorBox: () => Effect.void,
   } satisfies ElectronDialog.ElectronDialog["Service"]);
 
-const layerDesktopUpdates = ({ checkResult }: MenuServices) =>
+const layerDesktopUpdates = ({ checkResult, feedProductName = "Talos" }: MenuServices) =>
   Layer.succeed(DesktopUpdates.DesktopUpdates, {
     getState: Effect.die("unexpected getState"),
+    feedProductName: Effect.succeed(feedProductName),
     isActionActive: Effect.succeed(false),
     isInstallActive: Effect.succeed(false),
     subscribe: Effect.die("unexpected subscribe"),
@@ -159,7 +161,7 @@ const configureMenu = (
     ),
   );
 
-const checkForUpdatesFromMacMenu = (state: Partial<DesktopUpdateState>) =>
+const checkForUpdatesFromMacMenu = (state: Partial<DesktopUpdateState>, feedProductName?: string) =>
   Effect.gen(function* () {
     const applicationMenuTemplate =
       yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>();
@@ -169,6 +171,7 @@ const checkForUpdatesFromMacMenu = (state: Partial<DesktopUpdateState>) =>
       applicationMenuTemplate,
       { platform: "darwin" },
       {
+        ...(feedProductName === undefined ? {} : { feedProductName }),
         checkResult: {
           checked: true,
           state: {
@@ -397,11 +400,12 @@ describe("DesktopApplicationMenu", () => {
   );
   it.effect("tells the user which update the menu check found", () =>
     Effect.gen(function* () {
-      const dialog = yield* checkForUpdatesFromMacMenu({
-        status: "available",
-        availableVersion: "0.1.7",
-      });
-      assert.include(`${dialog.title ?? ""} ${dialog.message} ${dialog.detail ?? ""}`, "0.1.7");
+      const dialog = yield* checkForUpdatesFromMacMenu(
+        { status: "available", availableVersion: "0.1.7" },
+        "T3 Code",
+      );
+      assert.include(dialog.message, "T3 Code 0.1.7");
+      assert.include(dialog.detail ?? "", "Talos 0.1.5");
     }),
   );
 

@@ -1,6 +1,7 @@
 // Installs this fork's server on an owned Boat sandbox through fixed commands, publishes its
 // loopback port, and mints sealed pairing credentials. See docs/architecture/boat.md.
 import { EnvironmentId } from "@t3tools/contracts";
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -99,7 +100,7 @@ unit=/etc/systemd/system/${SERVICE}
 next="$(mktemp)"
 cat > "$next" <<'UNIT'
 [Unit]
-Description=T3 Code server (Boat guest)
+Description=${PRODUCT_NAME} server (Boat guest)
 After=network-online.target
 Wants=network-online.target
 

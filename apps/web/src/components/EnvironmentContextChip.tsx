@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { type EnvironmentContextRecord, resolveEnvironmentMachineKind } from "@t3tools/contracts";
 
 import { useGT } from "gt-react";
@@ -33,7 +34,11 @@ export function EnvironmentContextChip(props: {
           <ContextChipLabel>{label}</ContextChipLabel>
         </ContextChip>
       }
-      label={environment ? gt("T3 Code environment") : gt("Machine not in this app")}
+      label={
+        environment
+          ? gt("{product} environment", { product: PRODUCT_NAME })
+          : gt("Machine not in this app")
+      }
     />
   );
 }

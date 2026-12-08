@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import {
   AuthAccessTokenType,
   AuthAccessWriteScope,
@@ -110,7 +111,7 @@ export interface McpClientSession {
 export const clientSessionLabel = (client: AuthClientMetadata | undefined): string =>
   client?.label ??
   ([client?.browser, client?.os].filter((part) => part !== undefined).join(" on ") ||
-    "T3 Code client");
+    `${PRODUCT_NAME} client`);
 
 export interface AuthenticatedSession {
   readonly sessionId: AuthSessionId;

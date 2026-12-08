@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -79,12 +80,14 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
   const electronDialog = yield* ElectronDialog.ElectronDialog;
   const result = yield* updates.check("menu");
   const updateState = result.state;
+  const releaseProductName = yield* updates.feedProductName;
 
   if (updateState.status === "up-to-date") {
     yield* electronDialog.showMessageBox({
       type: "info",
       title: m(msg("You're up to date!")),
-      message: m(msg("T3 Code {version} is currently the newest version available."), {
+      message: m(msg("{product} {version} is currently the newest version available."), {
+        product: PRODUCT_NAME,
         version: updateState.currentVersion,
       }),
       buttons: [m(msg("OK"))],
@@ -95,9 +98,13 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       title: m(msg("Update available")),
       message:
         updateState.availableVersion === null
-          ? m(msg("A new version of T3 Code is available."))
-          : m(msg("T3 Code {version} is available."), { version: updateState.availableVersion }),
-      detail: m(msg("You're running T3 Code {version}."), {
+          ? m(msg("A new version of {product} is available."), { product: releaseProductName })
+          : m(msg("{product} {version} is available."), {
+              product: releaseProductName,
+              version: updateState.availableVersion,
+            }),
+      detail: m(msg("You're running {product} {version}."), {
+        product: PRODUCT_NAME,
         version: updateState.currentVersion,
       }),
       buttons: [
@@ -114,8 +121,11 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       title: m(msg("Update downloading")),
       message:
         updateState.availableVersion === null
-          ? m(msg("A new version of T3 Code is already downloading."))
-          : m(msg("T3 Code {version} is already downloading."), {
+          ? m(msg("A new version of {product} is already downloading."), {
+              product: releaseProductName,
+            })
+          : m(msg("{product} {version} is already downloading."), {
+              product: releaseProductName,
               version: updateState.availableVersion,
             }),
       buttons: [m(msg("OK"))],
@@ -127,9 +137,17 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       title: m(msg("Update ready")),
       message:
         version === null
-          ? m(msg("A new version of T3 Code is ready to install."))
-          : m(msg("T3 Code {version} is ready to install."), { version }),
-      detail: m(msg("T3 Code will restart to install it. Any running tasks will be interrupted.")),
+          ? m(msg("A new version of {product} is ready to install."), {
+              product: releaseProductName,
+            })
+          : m(msg("{product} {version} is ready to install."), {
+              product: releaseProductName,
+              version,
+            }),
+      detail: m(
+        msg("{product} will restart to install it. Any running tasks will be interrupted."),
+        { product: PRODUCT_NAME },
+      ),
       buttons: [m(msg("Restart", { $context: "button, restarts the app" })), m(msg("Later"))],
       defaultId: 0,
       cancelId: 1,

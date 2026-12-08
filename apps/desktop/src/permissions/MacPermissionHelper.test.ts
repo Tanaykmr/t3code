@@ -108,6 +108,14 @@ afterEach(() => {
 const iconPaths = ["/bundle/prod-resources/icon.png"];
 const open = () =>
   helper.show("accessibility", "/bundle/mac-permission-preload.cjs", null, iconPaths);
+
+it("identifies Talos in the permission helper", async () => {
+  await open();
+  const html = decodeURIComponent(mocks.loadURL.mock.calls[0]![0]);
+  expect(html).toContain("↑ Drag Talos into the list above");
+  expect(html).toContain('draggable="false">Talos</button>');
+});
+
 it("does not reopen a superseded helper when its initial probe completes", async () => {
   const pending = Promise.withResolvers<boolean>();
   const first = helper.show(

@@ -1,0 +1,16 @@
+---
+import mark from "../../../../assets/talos-mark.svg?url";
+---
+
+<span class="product-mark" aria-hidden="true" style={`--product-mark: url("${mark}")`}></span>
+
+<style>
+  .product-mark {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    flex: none;
+    background: currentColor;
+    mask: var(--product-mark) center / contain no-repeat;
+  }
+</style>

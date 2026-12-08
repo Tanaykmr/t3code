@@ -28,6 +28,7 @@ import {
   BoatUsageSample,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -1575,7 +1576,7 @@ export const make = Effect.gen(function* () {
           if (!bootstrap.available) {
             return yield* fail(
               "invalid-state",
-              "This server cannot set up T3 Code on a Boat machine yet, so it does not create one.",
+              `This server cannot set up ${PRODUCT_NAME} on a Boat machine yet, so it does not create one.`,
             );
           }
           const account = yield* readAccount;

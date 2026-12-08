@@ -167,6 +167,7 @@ it.effect.each([
               create: () => Effect.succeed(recovery),
             } as unknown as ElectronWindow.ElectronWindow["Service"]),
             Layer.succeed(DesktopUpdates.DesktopUpdates, {
+              feedProductName: Effect.succeed("Talos"),
               subscribe: Effect.succeed({
                 latest: updateState({ status: "disabled" }),
                 changes: Stream.empty,
@@ -217,10 +218,14 @@ it.effect("installs the build the update action downloaded, not the one it offer
     Effect.gen(function* () {
       const installed = yield* Deferred.make<string>();
       const shown = yield* Deferred.make<void>();
+      const renderedUrl = yield* Deferred.make<string>();
       let navigate: ((event: { preventDefault: () => void }, url: string) => void) | undefined;
       const recovery = {
         isDestroyed: () => false,
-        loadURL: () => Promise.resolve(),
+        loadURL: (url: string) => {
+          Deferred.doneUnsafe(renderedUrl, Effect.succeed(url));
+          return Promise.resolve();
+        },
         once: () => {},
         webContents: {
           setWindowOpenHandler: () => {},
@@ -257,6 +262,7 @@ it.effect("installs the build the update action downloaded, not the one it offer
               create: () => Effect.succeed(recovery),
             } as unknown as ElectronWindow.ElectronWindow["Service"]),
             Layer.succeed(DesktopUpdates.DesktopUpdates, {
+              feedProductName: Effect.succeed("T3 Code"),
               subscribe: Effect.succeed({ latest: offered, changes: Stream.empty }),
               check: () => Effect.void,
               getState: Effect.succeed(offered),
@@ -278,6 +284,9 @@ it.effect("installs the build the update action downloaded, not the one it offer
         output: "Failure details",
       });
       yield* Deferred.await(shown);
+      expect(decodeURIComponent(yield* Deferred.await(renderedUrl))).toContain(
+        "Release source: T3 Code",
+      );
       navigate!({ preventDefault: () => {} }, "https://startup-recovery.invalid/update");
       expect(yield* Deferred.await(installed)).toBe("0.1.5");
     }),

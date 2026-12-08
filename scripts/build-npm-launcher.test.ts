@@ -133,6 +133,10 @@ it.layer(NodeServices.layer)("build-npm-launcher", (it) => {
         );
         assert.equal(manifest.name, "t3");
         assert.equal(manifest.version, VERSION);
+        assert.equal(
+          manifest.description,
+          "CLI launcher for Talos. Downloads the upstream T3 Code executable by default, or uses the mirror in T3CODE_RELEASE_BASE_URL.",
+        );
         assert.deepStrictEqual(manifest.bin, { t3: "./bin/t3.mjs" });
         assert.isUndefined(manifest.dependencies);
         assert.isUndefined(manifest.optionalDependencies);

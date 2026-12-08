@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type { DesktopSshPasswordPromptRequest } from "@t3tools/contracts";
@@ -177,8 +178,8 @@ function ActiveSshPasswordPrompt({
               <code>
                 <Var>{target}</Var>
               </code>
-              . T3 Code passes your response to the local SSH process and keeps it in memory to
-              reuse for this host. T3 Code does not write it to disk.
+              . <Var>{PRODUCT_NAME}</Var> passes your response to the local SSH process and keeps it
+              in memory to reuse for this host. <Var>{PRODUCT_NAME}</Var> does not write it to disk.
             </T>
           </DialogDescription>
         </DialogHeader>

@@ -316,7 +316,6 @@ describe("server browser element refs", () => {
     );
     await ServerBrowserPage.click(page, {
       locator: buttonLocator((await takeSnapshot()).accessibilityTree, "Confirm"),
-      timeoutMs: 1_000,
     });
     await (await dialog).accept();
     await expect.poll(() => page.locator("body").getAttribute("data-answer")).toBe("true");

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { de } from "./de";
 import { en, type Messages } from "./en";
 import { es } from "./es";
@@ -22,3 +23,5 @@ const MESSAGES: Record<Locale, Messages> = {
 };
 
 export const messagesFor = (locale: Locale): Messages => MESSAGES[locale];
+
+export const brandText = (text: string): string => text.replaceAll("{productName}", PRODUCT_NAME);

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import type { DesktopUpdateState } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -99,14 +100,19 @@ function describeOffer(offer: StartupRecoveryOffer): { text: string; action: str
       return {
         text:
           offer.percent === null
-            ? m(msg("Downloading {version}. T3 Code restarts when the download is done."), {
+            ? m(msg("Downloading {version}. {product} restarts when the download is done."), {
+                product: PRODUCT_NAME,
                 version: offer.version,
               })
             : m(
                 msg(
-                  "Downloading {version} ({percent}%). T3 Code restarts when the download is done.",
+                  "Downloading {version} ({percent}%). {product} restarts when the download is done.",
                 ),
-                { version: offer.version, percent: String(Math.floor(offer.percent / 10) * 10) },
+                {
+                  product: PRODUCT_NAME,
+                  version: offer.version,
+                  percent: String(Math.floor(offer.percent / 10) * 10),
+                },
               ),
         action: "",
       };
@@ -133,8 +139,9 @@ function describeOffer(offer: StartupRecoveryOffer): { text: string; action: str
       return {
         text: m(
           msg(
-            "Your organization's managed policy stopped T3 Code from starting. Send the details below to your IT administrator.",
+            "Your organization's managed policy stopped {product} from starting. Send the details below to your IT administrator.",
           ),
+          { product: PRODUCT_NAME },
         ),
         action: "",
       };
@@ -146,10 +153,23 @@ function buildStartupRecoveryHtml(input: {
   readonly failure: BackendStartupFailure;
   readonly offer: StartupRecoveryOffer;
   readonly logDir: string;
+  readonly feedProductName: string;
 }): string {
   const offer = describeOffer(input.offer);
+  const releaseSource =
+    input.offer._tag === "Releases"
+      ? DesktopUpdates.UPSTREAM_DESKTOP_PRODUCT_NAME
+      : input.offer._tag === "Update" ||
+          input.offer._tag === "Downloading" ||
+          input.offer._tag === "Reinstall"
+        ? input.feedProductName
+        : null;
+  const sourceHtml =
+    releaseSource === null
+      ? ""
+      : `<p class="muted">${escapeHtml(m(msg("Release source: {source}"), { source: releaseSource }))}</p>`;
   const output = input.failure.output.trim();
-  const title = escapeHtml(m(msg("T3 Code could not start")));
+  const title = escapeHtml(m(msg("{product} could not start"), { product: PRODUCT_NAME }));
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${title}</title><style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#111;--muted:#666;--line:#ddd;--code:#f4f4f4}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#fff;--muted:#999;--line:#333;--code:#111}}
@@ -164,9 +184,10 @@ pre{flex:1;min-height:60px;margin:0;overflow:auto;background:var(--code);border:
 <h1>${title}</h1>
 <p>${escapeHtml(input.failure.reason)}</p>
 <p>${escapeHtml(offer.text)}</p>
+${sourceHtml}
 <div class="actions">${offer.action}${actionLink("copy", m(msg("Copy details")))}${actionLink("quit", m(msg("Quit", { $context: "button, quits the app" })))}</div>
 <pre>${escapeHtml(output.length > 0 ? output : m(msg("The server wrote no output.")))}</pre>
-<p class="muted">${escapeHtml(m(msg("Version {version}. T3 Code tries again in the background. Logs: {logDir}"), { version: input.appVersion, logDir: input.logDir }))}</p>
+<p class="muted">${escapeHtml(m(msg("Version {version}. {product} tries again in the background. Logs: {logDir}"), { product: PRODUCT_NAME, version: input.appVersion, logDir: input.logDir }))}</p>
 </body></html>`;
 }
 
@@ -231,6 +252,7 @@ export const listen: Effect.Effect<
       failure: failure.value,
       offer: yield* offer,
       logDir: environment.logDir,
+      feedProductName: yield* updates.feedProductName,
     });
     if ((yield* Ref.getAndSet(renderedHtmlRef, html)) === html) return;
     void window.value.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
@@ -267,7 +289,7 @@ export const listen: Effect.Effect<
         const failure = yield* Ref.get(failureRef);
         if (Option.isNone(failure)) return;
         yield* electronShell.copyText(
-          `T3 Code ${environment.appVersion} (${environment.platform} ${environment.processArch}) could not start.\n${failure.value.reason}\n\n${failure.value.output}`,
+          `${PRODUCT_NAME} ${environment.appVersion} (${environment.platform} ${environment.processArch}) could not start.\n${failure.value.reason}\n\n${failure.value.output}`,
         );
         return;
       }
@@ -302,7 +324,7 @@ export const listen: Effect.Effect<
           minWidth: 420,
           minHeight: 320,
           show: false,
-          title: m(msg("T3 Code could not start")),
+          title: m(msg("{product} could not start"), { product: PRODUCT_NAME }),
           autoHideMenuBar: true,
           backgroundColor: shouldUseDarkColors ? "#000000" : "#ffffff",
           webPreferences: {

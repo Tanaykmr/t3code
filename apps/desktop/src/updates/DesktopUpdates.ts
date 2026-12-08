@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import {
   DESKTOP_UPDATE_RESTART_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
@@ -74,6 +75,7 @@ interface DesktopPreparedUpdateInstallResult extends DesktopUpdateActionResult {
 
 const AppUpdateYmlConfig = Schema.Record(Schema.String, Schema.String);
 type AppUpdateYmlConfig = typeof AppUpdateYmlConfig.Type;
+export const UPSTREAM_DESKTOP_PRODUCT_NAME = "T3 Code";
 
 const UpdateInfo = Schema.Struct({
   version: Schema.String,
@@ -195,6 +197,7 @@ export class DesktopUpdates extends Context.Service<
   DesktopUpdates,
   {
     readonly getState: Effect.Effect<DesktopUpdateState>;
+    readonly feedProductName: Effect.Effect<string>;
     readonly isActionActive: Effect.Effect<boolean>;
     readonly isInstallActive: Effect.Effect<boolean>;
     readonly subscribe: Effect.Effect<
@@ -303,6 +306,27 @@ function parseAppUpdateYml(raw: string): Effect.Effect<Option.Option<AppUpdateYm
     Effect.map((config) => (config.provider ? Option.some(config) : Option.none())),
     Effect.orElseSucceed(() => Option.none<AppUpdateYmlConfig>()),
   );
+}
+
+function isUpstreamUpdateUrl(value: string | undefined): boolean {
+  if (value === undefined) return false;
+  const url = URL.parse(value);
+  return url?.origin === "https://github.com" && /^\/pingdotgg\/t3code(?:\/|$)/i.test(url.pathname);
+}
+
+export function desktopUpdateFeedProductName(
+  manifest: AppUpdateYmlConfig | undefined,
+  policyFeedUrl: string | undefined,
+  mockUpdates: boolean,
+): string {
+  if (mockUpdates) return PRODUCT_NAME;
+  const isUpstream =
+    policyFeedUrl !== undefined
+      ? isUpstreamUpdateUrl(policyFeedUrl)
+      : manifest?.provider === "github"
+        ? manifest.owner?.toLowerCase() === "pingdotgg" && manifest.repo?.toLowerCase() === "t3code"
+        : isUpstreamUpdateUrl(manifest?.url);
+  return isUpstream ? UPSTREAM_DESKTOP_PRODUCT_NAME : PRODUCT_NAME;
 }
 
 function createBaseUpdateState(
@@ -1305,6 +1329,11 @@ export const make = Effect.gen(function* () {
 
   return DesktopUpdates.of({
     getState: Ref.get(updateStateRef),
+    feedProductName: Ref.get(appUpdateYmlConfigRef).pipe(
+      Effect.map((manifest) =>
+        desktopUpdateFeedProductName(Option.getOrUndefined(manifest), policy.feedUrl, mockUpdates),
+      ),
+    ),
     isActionActive: activeUpdateAction.pipe(Effect.map(Option.isSome)),
     isInstallActive: activeUpdateAction.pipe(
       Effect.map((action) => Option.isSome(action) && action.value === "install"),
@@ -1414,7 +1443,7 @@ export const make = Effect.gen(function* () {
       if (Option.isSome(channelBlockedReason(nextChannel))) {
         return yield* new DesktopUpdateChannelManagedError({
           channel: nextChannel,
-          policyMessage: policy.message ?? "Your administrator manages T3 Code updates.",
+          policyMessage: policy.message ?? `Your administrator manages ${PRODUCT_NAME} updates.`,
         });
       }
       // A background check holds the updater only briefly, so wait it out instead of refusing.

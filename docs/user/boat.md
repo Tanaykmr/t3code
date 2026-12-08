@@ -1,15 +1,15 @@
 # Boat machines
 
 Boat machines are throwaway cloud computers from [Boat](https://boat.dev) that run their own copy of
-T3 Code. Create one when you want agents working somewhere other than your own computer. It can
+Talos. Create one when you want agents working somewhere other than your own computer. It can
 stop when idle and wake when you use it again. You pay Boat per second while a machine runs.
 
 ## Set up
 
 1. In Boat, create a scoped API key that can create, read, run commands on, host ports for, stop,
    resume and delete its own sandboxes (the `ci` preset covers this). Use a wallet that keeps stopped
-   disks; T3 Code refuses to create machines when Boat reports zero data retention.
-2. In T3 Code, open **Settings → Environments → Boat machines** on the server that should own the
+   disks; Talos refuses to create machines when Boat reports zero data retention.
+2. In Talos, open **Settings → Environments → Boat machines** on the server that should own the
    machines and paste the key. Enter it on that machine, over HTTPS or over T3 Connect; plain HTTP
    from another device is refused. The key never leaves that server, and it is never shown again.
 
@@ -17,7 +17,7 @@ stop when idle and wake when you use it again. You pay Boat per second while a m
 
 Choose **Add environment → Boat**, give the machine a name, pick a size, an idle timeout and a hard
 stop deadline, and choose **Create machine**. The row under **Boat machines** shows progress: Boat
-allocates the machine, then T3 Code installs and starts itself there.
+allocates the machine, then Talos installs and starts itself there.
 
 The device that pressed Create connects on its own once the machine is running, as long as it stays
 open. Any other device, or the same one later, uses **Connect** on the machine's row. The new
@@ -44,8 +44,8 @@ five minutes.
 ## Things to know
 
 - The machine's address is a public Boat URL. Only connected devices can use it, but anyone can see
-  that a T3 Code server answers there.
-- Agents on the machine need their own sign-in. Open a terminal on the machine in T3 Code and sign in
+  that a Talos server answers there.
+- Agents on the machine need their own sign-in. Open a terminal on the machine in Talos and sign in
   to Claude, Codex or another provider there.
-- If T3 Code cannot start on a new machine, the row shows **Needs attention** and the machine is
+- If Talos cannot start on a new machine, the row shows **Needs attention** and the machine is
   stopped so it does not keep billing. Delete it and try again.
