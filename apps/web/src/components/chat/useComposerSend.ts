@@ -121,6 +121,7 @@ import {
   startAttachmentUpload,
 } from "../../lib/attachmentUploadQueue";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { hasBoatGuest, requestBoatEnvironment, waitForBoatScope } from "../../state/boat";
 import {
   countPreparingComposerImages,
   holdComposerSend,
@@ -131,6 +132,7 @@ import { useLinkedEnvironments } from "../../state/peerLinks";
 import { readEnvironmentScope } from "../../state/session";
 import { ensureWorktreeLayoutApproved } from "../../worktreeLayoutApproval";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { useBoatThreadTurn } from "./useBoatThreadTurn";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   threadContextsOutsideEnvironment,
@@ -243,7 +245,6 @@ interface ComposerSendInput {
   readonly queuedRunEdit: ReturnType<typeof useQueuedRunEdit>;
   readonly isRevertingCheckpoint: boolean;
   readonly threadDetailLoading: boolean;
-  readonly activeEnvironmentUnavailable: boolean;
   readonly isSendBusy: boolean;
   readonly sendQueuesBehindSetup: boolean;
   readonly isDraftHeroState: boolean;
@@ -342,7 +343,6 @@ export function useComposerSend(input: ComposerSendInput) {
     queuedRunEdit,
     isRevertingCheckpoint,
     threadDetailLoading,
-    activeEnvironmentUnavailable,
     isSendBusy,
     sendQueuesBehindSetup,
     isDraftHeroState,
@@ -387,9 +387,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
-    reportFailure: false,
-  });
+  const startThreadTurn = useBoatThreadTurn();
   const uploadThreadFeedback = useOrchestrationCommand(threadEnvironment.uploadFeedback, {
     reportFailure: false,
   });
@@ -433,6 +431,7 @@ export function useComposerSend(input: ComposerSendInput) {
       readonly prompt: string;
       readonly sendContext: ReturnType<NonNullable<ComposerHandleRef["current"]>["getSendContext"]>;
     },
+    boatReady = false,
   ) => {
     e?.preventDefault();
     // What the user pressed send on; uploads below can take a while, and a redirect must not
@@ -496,7 +495,7 @@ export function useComposerSend(input: ComposerSendInput) {
       !activeThread ||
       isRevertingCheckpoint ||
       !clientSettingsHydrated ||
-      threadDetailLoading ||
+      (threadDetailLoading && !boatReady) ||
       readPendingEnvironmentChange() !== null ||
       feedbackUploadsInFlightRef.current.has(routeThreadKey)
     ) {
@@ -531,7 +530,8 @@ export function useComposerSend(input: ComposerSendInput) {
       });
       return;
     }
-    if (activeEnvironmentUnavailable) {
+    const environment = readEnvironmentPresentation(environmentId);
+    if (environment && environment.connection.phase !== "connected") {
       const toastSlot = environmentUnavailableSendToastSlotRef.current;
       environmentUnavailableSendToastSlotRef.current =
         (toastSlot + 1) % ENVIRONMENT_UNAVAILABLE_SEND_TOAST_TRAIL_SIZE;
@@ -1606,14 +1606,14 @@ export function useComposerSend(input: ComposerSendInput) {
       if (backgroundThreadRef) {
         try {
           backgroundDraftOpened = Boolean(
-            await handleNewThread(
-              scopeProjectRef(activeProject.environmentId, activeProject.id),
-              resolveBackgroundDraftWorkspaceOptions({
+            await handleNewThread(scopeProjectRef(activeProject.environmentId, activeProject.id), {
+              ...resolveBackgroundDraftWorkspaceOptions({
                 envMode: sendEnvMode,
                 branch: activeThreadBranch,
                 startFromOrigin,
               }),
-            ),
+              wakeBoat: false,
+            }),
           );
         } catch (error) {
           clearBackgroundDraftSubmissionByRef(backgroundThreadRef);
@@ -1793,18 +1793,19 @@ export function useComposerSend(input: ComposerSendInput) {
   };
 
   const onSendLatest = useStableCallback(onSend);
-  const waitBeforeSend = async <T>(pending: Promise<T>) => {
+  const boatSends = useRef(new Set<string>());
+  const waitBeforeSend = async <T>(pending: Promise<T>, lockComposer = true) => {
     const finishWatching = watchComposerSendEdits(composerDraftTarget);
     const fanoutSelectionsAtom = draftFanoutSelectionsAtom(routeThreadKey);
     const fanoutSelections = appAtomRegistry.get(fanoutSelectionsAtom);
-    sendInFlightRef.current = true;
+    if (lockComposer) sendInFlightRef.current = true;
     const result = await pending
       .catch((error: unknown) => {
         finishWatching();
         return Promise.reject(error);
       })
       .finally(() => {
-        sendInFlightRef.current = false;
+        if (lockComposer) sendInFlightRef.current = false;
       });
     const watchedStatus = finishWatching();
     const draftStatus =
@@ -1821,14 +1822,40 @@ export function useComposerSend(input: ComposerSendInput) {
     }
     return { result, draftReady: draftStatus === "ready", sameRoute };
   };
+  type SendArgs = Parameters<typeof onSend>;
+  const sendAfterBoatWake = async (args: SendArgs, detached = false) => {
+    if (boatSends.current.has(routeThreadKey)) return;
+    const send = detached ? onSend : onSendLatest;
+    const wake = sendInFlightRef.current ? null : requestBoatEnvironment(environmentId);
+    if (wake === null) return send(...args);
+    boatSends.current.add(routeThreadKey);
+    const readiness = wake.then(async (ready) => {
+      if (!ready) return { ready: false, boat: false };
+      const boat = hasBoatGuest(environmentId);
+      return {
+        ready: !boat || (await waitForBoatScope(environmentId, AuthOrchestrationOperateScope)),
+        boat,
+      };
+    });
+    return waitBeforeSend(readiness, false)
+      .then(({ result, draftReady, sameRoute }) => {
+        if (result.ready && draftReady && (detached || sameRoute)) {
+          return send(args[0], args[1], args[2], args[3], args[4], result.boat);
+        }
+      })
+      .finally(() => {
+        boatSends.current.delete(routeThreadKey);
+      });
+  };
+  const sendAfterBoatWakeLatest = useStableCallback(sendAfterBoatWake);
   const sendWithEnvironmentRefresh = async (...args: Parameters<typeof onSend>) => {
     const refresh =
       args[3] || sendInFlightRef.current || readPendingEnvironmentChange() !== null
         ? null
         : refreshBeforeSend();
-    if (refresh === null) return onSend(...args);
+    if (refresh === null) return sendAfterBoatWake(args);
     const { result: ready, draftReady } = await waitBeforeSend(refresh);
-    if (ready && draftReady) return onSendLatest(...args);
+    if (ready && draftReady) return sendAfterBoatWakeLatest(args);
   };
   const sendWithEnvironmentRefreshLatest = useStableCallback(sendWithEnvironmentRefresh);
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
@@ -1842,6 +1869,10 @@ export function useComposerSend(input: ComposerSendInput) {
   };
   // No load-balancing refresh: it bails once the draft is no longer displayed, which is the
   // only time a detached send runs, so the draft keeps the environment it was dictated for.
-  const captureDetachedSend = useStableCallback(() => onSend);
+  const captureDetachedSend = useStableCallback(
+    () =>
+      (...args: SendArgs) =>
+        sendAfterBoatWake(args, true),
+  );
   return { onSend: onSendWithRouting, captureDetachedSend };
 }

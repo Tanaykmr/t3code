@@ -25,6 +25,7 @@ import {
 } from "../sourceControl/threadPullRequests.ts";
 import {
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
+  BoatGuestStoppingError,
   type ChatAttachment,
   CommandId,
   type GuestMessageId,
@@ -85,6 +86,7 @@ import {
   TrimmedNonEmptyString,
   managedRuntimeModeCeilingMessage,
 } from "@t3tools/contracts";
+import { BoatGuestActivity } from "../boat/BoatGuestActivity.ts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
@@ -399,6 +401,7 @@ export class OrchestratorCommandIdConflictError extends Schema.TaggedError<Orche
 }
 
 export const OrchestratorV2Error = Schema.Union([
+  BoatGuestStoppingError,
   OrchestratorDispatchError,
   OrchestratorThreadAlreadyExistsError,
   OrchestratorCommandRejectedError,
@@ -1662,6 +1665,7 @@ const hasRunningDelegatedTasks = (subagents: ReadonlyArray<OrchestrationV2Subage
   );
 
 const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(function* () {
+  const guestActivity = yield* BoatGuestActivity;
   const checkpointService = yield* CheckpointServiceV2;
   const commandPolicy = yield* CommandPolicyV2;
   const contextHandoffService = yield* ContextHandoffServiceV2;
@@ -17537,7 +17541,30 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     awaitRestartContinuation: Effect.fn("OrchestratorV2.awaitRestartContinuation")(function (run) {
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
-    dispatch: dispatchWithReceipt,
+    dispatch: guestActivity.enabled
+      ? Effect.fnUntraced(function* (command: OrchestrationV2ServerCommand) {
+          const dispatch = dispatchWithReceipt(command);
+          switch (command.type) {
+            case "thread.create":
+              if (command.initialMessage === undefined) return yield* dispatch;
+              break;
+            case "message.dispatch":
+            case "queued-message.promote-to-steer":
+            case "queued-run.start":
+            case "queue.resume":
+            case "prepared-run.retry":
+            case "prepared-run.release":
+            case "runtime-request.respond":
+            case "notification.delivery.accept":
+            case "delegated_task.request":
+            case "delegated_task.remote.request":
+              break;
+            default:
+              return yield* dispatch;
+          }
+          return yield* dispatch.pipe(guestActivity.admit(() => new BoatGuestStoppingError()));
+        })
+      : dispatchWithReceipt,
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
       return threadDispatch.withLock(
         input.threadId,

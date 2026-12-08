@@ -27,6 +27,11 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import {
+  BoatGuestActivity,
+  configuredSocketPath,
+  startBoatGuestActivitySocket,
+} from "./boat/BoatGuestActivity.ts";
 import * as Schema from "effect/Schema";
 
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
@@ -453,6 +458,15 @@ const runOrderedV2StartupPhases = Effect.fn("serverRuntimeStartup.runOrderedV2St
 
 const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: StartupOptions) {
   const serverConfig = yield* ServerConfig.ServerConfig;
+  const guestActivity = yield* BoatGuestActivity;
+  const activitySocketPath = configuredSocketPath(serverConfig);
+  if (activitySocketPath !== undefined) {
+    yield* startBoatGuestActivitySocket(activitySocketPath, guestActivity).pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning("Boat guest activity socket could not start", { cause }),
+      ),
+    );
+  }
   const keybindings = yield* Keybindings.Keybindings;
   const legacyV1ThreadImporter = yield* LegacyV1ThreadImporter.LegacyV1ThreadImporter;
   const providerRuntimeRecovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
@@ -683,6 +697,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
     yield* options?.activate ?? Effect.void;
     yield* Effect.logDebug("Accepting commands");
     yield* commandGate.signalCommandReady;
+    if (guestActivity.enabled) guestActivity.markReady();
     yield* Effect.logDebug("startup phase: publishing ready event");
     yield* runStartupPhase(
       "ready.publish",

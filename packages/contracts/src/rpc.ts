@@ -465,12 +465,14 @@ import {
   BoatDeleteInput,
   BoatError,
   BoatForgetInput,
+  BoatGuestStoppingError,
   BoatLifecycleInput,
   BoatOperationReceipt,
   BoatPairInput,
   BoatPairResult,
   BoatSetApiKeyInput,
   BoatSetApiKeyResult,
+  BoatSetIdleTimeoutInput,
   BoatSnapshot,
   BoatSubscribeInput,
 } from "./boat.ts";
@@ -717,6 +719,9 @@ export const WS_METHODS = {
   boatCreate: "boat.create",
   boatStop: "boat.stop",
   boatResume: "boat.resume",
+  boatWake: "boat.wake",
+  boatSetIdleTimeout: "boat.setIdleTimeout",
+  boatPresence: "boat.presence",
   boatDelete: "boat.delete",
   boatForget: "boat.forget",
   boatSetApiKey: "boat.setApiKey",
@@ -2216,7 +2221,11 @@ const WsSubscribeDeviceStateRpc = Rpc.make(WS_METHODS.subscribeDeviceState, {
 const WsOrchestrationV2DispatchCommandRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, {
   payload: OrchestrationV2RpcSchemas.dispatchCommand.input,
   success: OrchestrationV2RpcSchemas.dispatchCommand.output,
-  error: Schema.Union([OrchestrationV2DispatchCommandError, EnvironmentAuthorizationError]),
+  error: Schema.Union([
+    OrchestrationV2DispatchCommandError,
+    BoatGuestStoppingError,
+    EnvironmentAuthorizationError,
+  ]),
 });
 
 const WsOrchestrationV2GetTurnDiffRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.getTurnDiff, {
@@ -2352,7 +2361,11 @@ const WsOrchestrationV2GetTurnItemRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.get
 const WsOrchestrationV2LaunchThreadRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.launchThread, {
   payload: OrchestrationV2RpcSchemas.launchThread.input,
   success: OrchestrationV2RpcSchemas.launchThread.output,
-  error: Schema.Union([OrchestrationV2ThreadLaunchError, EnvironmentAuthorizationError]),
+  error: Schema.Union([
+    OrchestrationV2ThreadLaunchError,
+    BoatGuestStoppingError,
+    EnvironmentAuthorizationError,
+  ]),
 });
 
 const WsOrchestrationV2SubscribeShellRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.subscribeShell, {
@@ -2510,6 +2523,21 @@ const WsBoatStopRpc = Rpc.make(WS_METHODS.boatStop, {
 const WsBoatResumeRpc = Rpc.make(WS_METHODS.boatResume, {
   payload: BoatLifecycleInput,
   success: BoatOperationReceipt,
+  error: BoatRpcError,
+});
+
+const WsBoatWakeRpc = Rpc.make(WS_METHODS.boatWake, {
+  payload: BoatLifecycleInput,
+  error: BoatRpcError,
+});
+
+const WsBoatSetIdleTimeoutRpc = Rpc.make(WS_METHODS.boatSetIdleTimeout, {
+  payload: BoatSetIdleTimeoutInput,
+  error: BoatRpcError,
+});
+
+const WsBoatPresenceRpc = Rpc.make(WS_METHODS.boatPresence, {
+  payload: Schema.Struct({}),
   error: BoatRpcError,
 });
 
@@ -2858,6 +2886,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsBoatCreateRpc,
   WsBoatStopRpc,
   WsBoatResumeRpc,
+  WsBoatWakeRpc,
+  WsBoatSetIdleTimeoutRpc,
+  WsBoatPresenceRpc,
   WsBoatDeleteRpc,
   WsBoatForgetRpc,
   WsBoatPairRpc,

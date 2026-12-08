@@ -13411,5 +13411,18 @@
       "v": "v"
     },
     "”"
-  ]
+  ],
+  "5a3bdfafd693bf88": "Wecke {name}…",
+  "a1b9f9fc2c4af412": "Diese Verbindung kann keine Boat-Maschinen verwalten.",
+  "8ed376876e867a8f": "{name} konnte nicht aufgeweckt werden",
+  "2cf4e031b51b1a10": "Die Maschine war nicht rechtzeitig online.",
+  "f6a16a8bffe06d0a": "Die Maschine ist nicht mehr verfügbar.",
+  "333f139f06f2b648": "Aus",
+  "874249a1962865f1": "{minutes} Min.",
+  "f6400b3599353e62": "Leerlauf-Timeout",
+  "90cc3988b43a501d": "Leerlauf-Timeout für {name}",
+  "e84ff7f522b040ec": "Der Leerlauf-Timeout stoppt ungenutzte Maschinen vorzeitig. Die maximale Laufzeit bleibt unverändert.",
+  "d6292bb5e9eb3ae3": "Stopp bei Inaktivität ist aus",
+  "d3a277baaab98e0b": "Stoppt nach {minutes} Min. Inaktivität",
+  "5b84f1f196bf407b": "Letzte Aktivität: {time}"
 }

@@ -5874,5 +5874,16 @@
   "0e5a64d21655b51d": "Para usar uma habilidade explicitamente, comece sua mensagem com {command}.",
   "ddfbde0a22e9460f": "Descrição da habilidade (opcional)",
   "e8c274230ef8799d": "A última execução não enviou um relatório",
-  "d00926ed83d2efda": "Não foi possível conectar a {name}"
+  "d00926ed83d2efda": "Não foi possível conectar a {name}",
+  "f6400b3599353e62": "Tempo limite de inatividade",
+  "874249a1962865f1": "{minutes} min",
+  "ef9ab25a0ce34cac": "Desativado",
+  "7d414ead5f6ee811": "Para após esse tempo sem atividade. A máquina é reativada quando você volta a usá-la.",
+  "8ed376876e867a8f": "Não foi possível ativar {name}",
+  "d14fe1c6a1688dea": "Confira se o controlador do Boat está conectado e tente novamente.",
+  "5a3bdfafd693bf88": "Ativando {name}…",
+  "dc4ecb439c4a0b18": "A máquina do Boat está parando. Reative-a e tente enviar novamente.",
+  "d3a277baaab98e0b": "Para após {minutes} min de inatividade",
+  "d6292bb5e9eb3ae3": "A parada por inatividade está desativada",
+  "49f8b89db6c4d8dd": "Última atividade: {time}"
 }

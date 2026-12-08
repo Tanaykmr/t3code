@@ -1,5 +1,7 @@
+// @effect-diagnostics globalTimers:off -- The client wake coordinator owns its Promise timeout.
 import * as Schema from "effect/Schema";
 import {
+  BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS,
   boatAllowedActions,
   BoatCreateInput,
   type BoatOperationReceipt,
@@ -8,6 +10,138 @@ import {
   type BoatSnapshot,
   EnvironmentId,
 } from "@t3tools/contracts";
+
+export { BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS, BOAT_IDLE_CHOICES_SECONDS } from "@t3tools/contracts";
+
+export function boatIdleTimeoutSeconds(server: BoatServer) {
+  return server.idleTimeoutSeconds === undefined
+    ? BOAT_DEFAULT_IDLE_TIMEOUT_SECONDS
+    : server.idleTimeoutSeconds;
+}
+
+export class BoatWakeError extends Schema.TaggedError<BoatWakeError>()("BoatWakeError", {
+  reason: Schema.Literals(["unavailable", "timeout"]),
+}) {
+  override get message() {
+    return this.reason;
+  }
+}
+
+interface BoatWakeTarget {
+  readonly key: string;
+  readonly afterFence?: boolean;
+  readonly read: () => {
+    readonly lifecycle: BoatServer["lifecycle"];
+    readonly operation?: BoatServer["operation"];
+    readonly connected: boolean;
+  } | null;
+  readonly subscribe: (onChange: () => void) => () => void;
+  readonly wake: () => Promise<unknown>;
+}
+
+export function createBoatWakeCoordinator(timeoutMs = 120_000) {
+  const listeners = new Set<() => void>();
+  const pending = new Map<string, Promise<void>>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+  return {
+    isPending: (key: string) => pending.has(key),
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    ensure(target: BoatWakeTarget): Promise<void> {
+      const current = pending.get(target.key);
+      if (current !== undefined) return current;
+      const initial = target.read();
+      if (!target.afterFence && initial?.lifecycle === "running" && initial.connected)
+        return Promise.resolve();
+
+      const promise = Promise.withResolvers<void>();
+      let settled = false;
+      let wakeRequested = false;
+      let requestInFlight = false;
+      let previousOperationId = initial?.operation?.requestId;
+      let waitingForFence = Boolean(target.afterFence && initial?.lifecycle === "running");
+      let unsubscribe = () => {};
+      const settle = (error?: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        unsubscribe();
+        pending.delete(target.key);
+        if (error === undefined) promise.resolve();
+        else promise.reject(error);
+        notify();
+      };
+      const timeout = setTimeout(() => settle(new BoatWakeError({ reason: "timeout" })), timeoutMs);
+      const check = () => {
+        if (settled) return;
+        const state = target.read();
+        if (state === null) return;
+        if (waitingForFence) {
+          const operation = state.operation;
+          if (
+            state.lifecycle === "running" &&
+            !(
+              operation?.kind === "stop" &&
+              (operation.stage === "completed" || operation.stage === "failed") &&
+              (operation.requestId !== initial?.operation?.requestId ||
+                operation.stage !== initial?.operation?.stage)
+            )
+          )
+            return;
+          waitingForFence = false;
+        }
+        if (state.lifecycle === "running" && state.connected) return settle();
+        if (state.lifecycle === "failed" || state.lifecycle === "deleting")
+          return settle(new BoatWakeError({ reason: "unavailable" }));
+        if (state.lifecycle === "stopping" && !requestInFlight) wakeRequested = false;
+        if (state.lifecycle !== "stopped") return;
+        if (
+          wakeRequested &&
+          state.operation?.kind === "resume" &&
+          state.operation.stage === "failed" &&
+          state.operation.requestId !== previousOperationId
+        )
+          return settle(new BoatWakeError({ reason: "unavailable" }));
+        if (wakeRequested || requestInFlight) return;
+        wakeRequested = requestInFlight = true;
+        previousOperationId = state.operation?.requestId;
+        void Promise.resolve()
+          .then(target.wake)
+          .then(
+            () => {
+              requestInFlight = false;
+              check();
+            },
+            (error: unknown) => {
+              requestInFlight = false;
+              const lifecycle = target.read()?.lifecycle;
+              if (
+                lifecycle === "stopping" ||
+                lifecycle === "provisioning" ||
+                lifecycle === "running"
+              ) {
+                check();
+              } else {
+                settle(error);
+              }
+            },
+          );
+      };
+      pending.set(target.key, promise.promise);
+      unsubscribe = target.subscribe(check);
+      if (settled) unsubscribe();
+      else {
+        notify();
+        check();
+      }
+      return promise.promise;
+    },
+  };
+}
 
 export type BoatAction = Exclude<BoatOperationKind, "create"> | "forget";
 

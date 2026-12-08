@@ -144,6 +144,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const openDraft = async (project: EnvironmentProject, extraPrompt?: string) => {
     const opened = await handleNewThread(scopeProjectRef(project.environmentId, project.id), {
       replace: true,
+      wakeBoat: false,
     }).catch(() => null);
     if (opened === null) {
       setState({ status: "failed", message: gt("Could not open a new thread.") });

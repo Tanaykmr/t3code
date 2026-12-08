@@ -1,4 +1,5 @@
 import {
+  BoatGuestStoppingError,
   type PreviewCloseInput,
   type PreviewEvent,
   type PreviewError,
@@ -28,6 +29,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import { PreviewControlRequiredError } from "@t3tools/contracts";
+import { BoatGuestActivity } from "../boat/BoatGuestActivity.ts";
 
 export class PreviewManager extends Context.Service<
   PreviewManager,
@@ -130,6 +132,10 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   const random = yield* SecureRandom.SecureRandom;
   const serverEpoch = yield* random.uuidV4();
   const stateRef = yield* SynchronizedRef.make<ManagerState>(initialState);
+  const guestActivity = yield* BoatGuestActivity;
+  guestActivity.registerCheck(
+    SynchronizedRef.get(stateRef).pipe(Effect.map((state) => state.sessions.size > 0)),
+  );
   const eventsPubSub = yield* PubSub.unbounded<PreviewEvent>();
   const events: Stream.Stream<PreviewEvent> = Stream.fromPubSub(eventsPubSub);
   const beforeClose = new Set<
@@ -237,6 +243,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
       );
       return snapshot;
     },
+    guestActivity.admit(() => new BoatGuestStoppingError()),
   );
 
   const reportStatus: PreviewManager["Service"]["reportStatus"] = Effect.fn(
@@ -439,6 +446,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         if (eventsToEmit.length === 0) {
           return Effect.succeed([undefined, state] as const);
         }
+        guestActivity.note();
         return Effect.as(
           Effect.forEach(eventsToEmit, (event) => PubSub.publish(eventsPubSub, event), {
             discard: true,

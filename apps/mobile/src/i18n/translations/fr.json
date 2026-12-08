@@ -5874,5 +5874,16 @@
   "0e5a64d21655b51d": "Pour utiliser explicitement une compétence, commencez votre message par {command}.",
   "ddfbde0a22e9460f": "Description de la compétence (facultatif)",
   "e8c274230ef8799d": "La dernière exécution n’a envoyé aucun rapport",
-  "d00926ed83d2efda": "Impossible de se connecter à {name}"
+  "d00926ed83d2efda": "Impossible de se connecter à {name}",
+  "f6400b3599353e62": "Délai d’inactivité",
+  "874249a1962865f1": "{minutes} min",
+  "ef9ab25a0ce34cac": "Désactivé",
+  "7d414ead5f6ee811": "La machine s’arrête après cette durée d’inactivité. Elle redémarre lorsque tu l’utilises à nouveau.",
+  "8ed376876e867a8f": "Impossible de démarrer {name}",
+  "d14fe1c6a1688dea": "Vérifie que le contrôleur Boat est connecté, puis réessaie.",
+  "5a3bdfafd693bf88": "Démarrage de {name}…",
+  "dc4ecb439c4a0b18": "La machine Boat est en cours d’arrêt. Redémarre-la et réessaie d’envoyer le message.",
+  "d3a277baaab98e0b": "S’arrête après {minutes} min d’inactivité",
+  "d6292bb5e9eb3ae3": "L’arrêt pour inactivité est désactivé",
+  "49f8b89db6c4d8dd": "Dernière activité : {time}"
 }

@@ -20,11 +20,13 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "../../lib/cn";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
+import { beginBoatUse, useBoatWakeLabel } from "../connection/boatUse";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { Button } from "../../components/ui/Button";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -171,6 +173,8 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const m = useMessages();
   const projects = useProjects();
   const [searchText, setSearchText] = useState("");
+  const [wakingEnvironmentId, setWakingEnvironmentId] = useState<EnvironmentId | null>(null);
+  const wakingLabel = useBoatWakeLabel(wakingEnvironmentId);
   const { projectScopes, selectedEnvironmentId, setProject } = useNewTaskFlow();
   const { state: catalogState } = useWorkspaceState();
   const navigation = useNavigation();
@@ -240,6 +244,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const cancelPendingScratch = useCallback(() => {
     pendingScratchRef.current?.abort();
     pendingScratchRef.current = null;
+    setWakingEnvironmentId(null);
   }, []);
   useFocusEffect(useCallback(() => cancelPendingScratch, [cancelPendingScratch]));
 
@@ -304,7 +309,25 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
 
   function chooseProject(project: EnvironmentProject): void {
     cancelPendingScratch();
-    void selectProject(project);
+    const wake = beginBoatUse(project.environmentId);
+    if (!wake) {
+      void selectProject(project);
+      return;
+    }
+    const request = new AbortController();
+    pendingScratchRef.current = request;
+    setWakingEnvironmentId(project.environmentId);
+    void wake.then((ready) => {
+      if (pendingScratchRef.current !== request) return;
+      setWakingEnvironmentId(null);
+      if (ready && navigation.isFocused()) {
+        void selectProject(project, request.signal).finally(() => {
+          if (pendingScratchRef.current === request) pendingScratchRef.current = null;
+        });
+      } else {
+        pendingScratchRef.current = null;
+      }
+    });
   }
 
   async function startScratch(): Promise<void> {
@@ -367,7 +390,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
     <View collapsable={false} className="flex-1 bg-sheet">
       <NewTaskHeader
         title={screenTitle}
-        subtitle={incomingShareSubtitle}
+        subtitle={wakingLabel ?? incomingShareSubtitle}
         canAddProject={catalogState.hasReadyEnvironment}
         searchText={searchText}
         onSearchTextChange={setSearchText}

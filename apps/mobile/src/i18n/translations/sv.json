@@ -5880,5 +5880,16 @@
   "0e5a64d21655b51d": "Om du vill använda en färdighet uttryckligen, börja ditt meddelande med {command}.",
   "ddfbde0a22e9460f": "Beskrivning av färdighet (valfritt)",
   "e8c274230ef8799d": "Den senaste körningen skickade ingen rapport",
-  "d00926ed83d2efda": "Det gick inte att ansluta till {name}"
+  "d00926ed83d2efda": "Det gick inte att ansluta till {name}",
+  "f6400b3599353e62": "Tidsgräns vid inaktivitet",
+  "874249a1962865f1": "{minutes} min",
+  "ef9ab25a0ce34cac": "Av",
+  "7d414ead5f6ee811": "Maskinen stoppas efter så här lång inaktivitet. Den startar när du använder den igen.",
+  "8ed376876e867a8f": "Kunde inte starta {name}",
+  "d14fe1c6a1688dea": "Kontrollera att Boat-styrenheten är ansluten och försök igen.",
+  "5a3bdfafd693bf88": "Startar {name}…",
+  "dc4ecb439c4a0b18": "Boat-maskinen håller på att stoppas. Starta den och försök skicka igen.",
+  "d3a277baaab98e0b": "Stoppas efter {minutes} min inaktivitet",
+  "d6292bb5e9eb3ae3": "Stopp vid inaktivitet är avstängt",
+  "49f8b89db6c4d8dd": "Senast aktiv: {time}"
 }

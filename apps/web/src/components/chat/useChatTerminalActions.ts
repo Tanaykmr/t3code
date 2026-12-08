@@ -53,6 +53,7 @@ import {
 } from "../ChatView.logic";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { previewEnvironment } from "../../state/preview";
+import { requestBoatEnvironment } from "../../state/boat";
 import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
@@ -151,10 +152,10 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     if (
       nextOpen &&
       !readEnvironmentScope(environmentId, AuthTerminalReadScope) &&
-      !hasTerminalWriteAccess()
+      !terminalActions.canStart()
     )
       return;
-    if (nextOpen && hasTerminalWriteAccess() && terminalUiState.terminalIds.length === 0) {
+    if (nextOpen && terminalActions.canStart() && terminalUiState.terminalIds.length === 0) {
       // Server-created setup terminals exist before this client's drawer mounts.
       // Reuse them before allocating a shell from the still-empty UI state.
       // The server lists a closing terminal until its close finishes, which would end the reopen.
@@ -163,15 +164,30 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       const existingTerminalId =
         runningTerminalIds.find(isReusable) ?? activeServerOrderedTerminalIds.find(isReusable);
       if (existingTerminalId !== undefined) {
-        storeEnsureTerminal(activeThreadRef, existingTerminalId, { open: true, active: true });
-        focusActiveDrawerTerminal(activeThreadRef);
+        const open = () => {
+          storeEnsureTerminal(activeThreadRef, existingTerminalId, { open: true, active: true });
+          focusActiveDrawerTerminal(activeThreadRef);
+        };
+        const wake = requestBoatEnvironment(environmentId);
+        if (wake === null) open();
+        else void wake.then((ready) => ready && open());
         return;
       }
-      void terminalActions.launchTerminal({
+      const launched = terminalActions.launchTerminal({
         place: (terminalId) => storeEnsureTerminal(activeThreadRef, terminalId, { open: true }),
-      })?.result;
-      focusActiveDrawerTerminal(activeThreadRef);
+      });
+      if (launched) {
+        focusTerminal(activeThreadRef, launched.terminalId);
+        void launched.result;
+      }
       return;
+    }
+    if (nextOpen && terminalActions.canStart()) {
+      const wake = requestBoatEnvironment(environmentId);
+      if (wake !== null) {
+        void wake.then((ready) => ready && setTerminalOpen(true));
+        return;
+      }
     }
     setTerminalOpen(nextOpen);
   };
@@ -216,7 +232,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       shellHistory?: "preserve" | "suppress";
     },
   ) => {
-    if (!hasTerminalWriteAccess() || !activeThreadId || !activeProject || !activeThread) return;
+    if (!terminalActions.canStart() || !activeThreadId || !activeProject || !activeThread) return;
     if (options?.rememberAsLastInvoked !== false) {
       setLastInvokedScriptByProjectId((current) => {
         if (current[activeProject.id] === script.id) return current;
@@ -270,6 +286,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     const targetTerminalId = launched.terminalId;
     focusTerminal(activeThreadRef, targetTerminalId);
     const openResult = await launched.result;
+    if (openResult === null) return;
     if (openResult._tag === "Failure") {
       if (!isAtomCommandInterrupted(openResult)) {
         const error = squashAtomCommandFailure(openResult);
@@ -413,16 +430,13 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     });
   };
   const requestClosePanelTerminalStable = useStableCallback(requestClosePanelTerminal);
-  const openTerminalIfClosed = () => {
-    if (!terminalUiState.terminalOpen) setTerminalOpen(true);
-  };
   // A focused right-panel terminal takes the split/new/close chords; otherwise they act on the drawer.
   const shortcuts = {
     "terminal.toggle": () => {
       if (
         !terminalUiState.terminalOpen &&
         !readEnvironmentScope(environmentId, AuthTerminalReadScope) &&
-        !hasTerminalWriteAccess()
+        !terminalActions.canStart()
       )
         return false;
       toggleTerminalVisibility();
@@ -436,15 +450,13 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       return cycleThreadTerminal(activeThreadRef, terminalFocusOwner, "next");
     },
     "terminal.split": ({ terminalFocusOwner }) => {
-      if (!hasTerminalWriteAccess()) return false;
+      if (!terminalActions.canStart()) return false;
       if (terminalFocusOwner === "right-panel") return void splitPanelTerminal();
-      openTerminalIfClosed();
       splitTerminal();
     },
     "terminal.splitVertical": ({ terminalFocusOwner }) => {
-      if (!hasTerminalWriteAccess()) return false;
+      if (!terminalActions.canStart()) return false;
       if (terminalFocusOwner === "right-panel") return void splitPanelTerminal("vertical");
-      openTerminalIfClosed();
       splitTerminal("vertical");
     },
     "terminal.close": ({ terminalFocusOwner }) => {
@@ -456,9 +468,8 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       if (terminalUiState.terminalOpen) requestCloseTerminal(terminalUiState.activeTerminalId);
     },
     "terminal.new": ({ terminalFocusOwner }) => {
-      if (!hasTerminalWriteAccess()) return false;
+      if (!terminalActions.canStart()) return false;
       if (terminalFocusOwner === "right-panel") return void addTerminalSurface();
-      openTerminalIfClosed();
       createNewTerminal();
     },
   } satisfies ChatShortcutCommands;

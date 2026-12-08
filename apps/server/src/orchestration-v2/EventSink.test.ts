@@ -2,16 +2,19 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   EventId,
+  MessageId,
   ProjectId,
   ProviderInstanceId,
   RunId,
   ThreadId,
   type OrchestrationV2AppThread,
+  type OrchestrationV2Run,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { BoatGuestActivity, makeBoatGuestActivity } from "../boat/BoatGuestActivity.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
@@ -21,6 +24,97 @@ const layer = EventSink.layer.pipe(
   Layer.provideMerge(Layer.merge(EventStore.layer, ProjectionStore.layer)),
   Layer.provide(Sqlite.layerMemory),
 );
+
+it.effect("protects persisted agent work and rejects a run racing a Boat stop reservation", () => {
+  let monotonicMs = 0;
+  const activity = makeBoatGuestActivity(
+    { load: () => null, reserve: () => {}, release: () => {} },
+    () => monotonicMs,
+  );
+  return Effect.gen(function* () {
+    const sink = yield* EventSink.EventSinkV2;
+    const at = yield* DateTime.now;
+    const threadId = ThreadId.make("boat-thread");
+    const providerInstanceId = ProviderInstanceId.make("codex");
+    const run: OrchestrationV2Run = {
+      id: RunId.make("boat-run"),
+      threadId,
+      ordinal: 1,
+      providerInstanceId,
+      modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+      providerThreadId: null,
+      userMessageId: MessageId.make("boat-user-message"),
+      rootNodeId: null,
+      activeAttemptId: null,
+      status: "running",
+      requestedAt: at,
+      startedAt: at,
+      completedAt: null,
+      checkpointId: null,
+      contextHandoffId: null,
+    };
+    const reserve = {
+      kind: "reserve",
+      id: "00000000-0000-4000-8000-000000000001",
+      idleForMs: 100,
+    } as const;
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make("boat-run-started"),
+          threadId,
+          occurredAt: at,
+          type: "run.created",
+          payload: run,
+        },
+      ],
+    });
+    activity.markReady();
+    monotonicMs += 1_000;
+    assert.deepEqual(yield* activity.report(reserve), {
+      busy: true,
+      idleForMs: 0,
+      reserved: false,
+    });
+
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make("boat-run-completed"),
+          threadId,
+          occurredAt: at,
+          type: "run.updated",
+          payload: { ...run, status: "completed", completedAt: at },
+        },
+      ],
+    });
+    assert.deepEqual(yield* activity.report(reserve), {
+      busy: false,
+      idleForMs: 0,
+      reserved: false,
+    });
+    monotonicMs += 100;
+    assert.deepEqual(yield* activity.report(reserve), {
+      busy: false,
+      idleForMs: 100,
+      reserved: true,
+    });
+    const rejected = yield* sink
+      .write({
+        events: [
+          {
+            id: EventId.make("boat-second-run"),
+            threadId,
+            occurredAt: at,
+            type: "run.created",
+            payload: { ...run, id: RunId.make("boat-second-run"), ordinal: 2 },
+          },
+        ],
+      })
+      .pipe(Effect.flip);
+    assert.equal(rejected._tag, "EventSinkWriteError");
+  }).pipe(Effect.provide(layer.pipe(Layer.provide(Layer.succeed(BoatGuestActivity, activity)))));
+});
 
 it.effect("rejects a planned fork whose source was deleted before it committed", () =>
   Effect.gen(function* () {

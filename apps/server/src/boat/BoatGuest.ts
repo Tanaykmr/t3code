@@ -6,6 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient, HttpClient } from "effect/http";
@@ -14,7 +15,9 @@ import {
   BoatApi,
   type BoatApiError,
   BoatBootstrapError,
+  BoatGuestActivity,
   BoatGuestBootstrap,
+  type BoatGuestIdleFence,
   type BoatKey,
 } from "./BoatApi.ts";
 import {
@@ -106,6 +109,10 @@ User=${GUEST_USER}
 Group=${GUEST_USER}
 WorkingDirectory=${GUEST_HOME}
 Environment=HOME=${GUEST_HOME}
+RuntimeDirectory=t3-boat
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+Environment=T3_BOAT_ACTIVITY_SOCKET=/run/t3-boat/activity.sock
 ExecStart=${INSTALL_ROOT}/current/t3 serve --host 127.0.0.1 --port ${GUEST_PORT} --base-dir ${GUEST_BASE_DIR}
 Restart=always
 RestartSec=2
@@ -188,6 +195,7 @@ const decodeIdentity = Schema.decodeUnknownEffect(Schema.Struct({ environmentId:
 const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
 const decodeEnvelope = Schema.decodeUnknownOption(Schema.fromJsonString(SealedEnvelope));
 const decodeCredential = Schema.decodeUnknownOption(Schema.fromJsonString(SealedPairingCredential));
+const decodeActivity = Schema.decodeUnknownOption(Schema.fromJsonString(BoatGuestActivity));
 
 const failed = (step: string) => new BoatBootstrapError({ reason: "failed", step });
 
@@ -284,7 +292,33 @@ const make = Effect.fn("BoatGuest.make")(function* (release: BoatGuestRelease) {
     return { credential: payload.value.credential, expiresAt: payload.value.expiresAt };
   }, Effect.tapError(logFailedStep));
 
-  return BoatGuestBootstrap.of({ available: true, ensure, pair });
+  const activity = Effect.fn("BoatGuest.activity")(function* (
+    key: BoatKey,
+    sandboxId: string,
+    fence?: BoatGuestIdleFence,
+  ) {
+    const url = new URL("http://localhost/activity");
+    if (fence !== undefined) {
+      if ("reserve" in fence) {
+        url.searchParams.set("reserveIdleForMs", String(fence.minimumIdleMs));
+        url.searchParams.set("reservationId", fence.reserve);
+      } else {
+        url.searchParams.set("releaseReservationId", fence.release);
+      }
+    }
+    const result = yield* api
+      .exec(key, sandboxId, {
+        command: `/usr/bin/curl --fail --silent --max-time 5 --noproxy '*' --unix-socket /run/t3-boat/activity.sock --request POST "$T3_BOAT_ACTIVITY_URL"`,
+        env: { T3_BOAT_ACTIVITY_URL: url.href },
+        user: "root",
+        timeoutSeconds: 6,
+      })
+      .pipe(Effect.timeout("12 seconds"), Effect.option);
+    if (Option.isNone(result) || result.value.exitCode !== 0 || result.value.timedOut) return null;
+    return Option.getOrNull(decodeActivity(result.value.stdout));
+  });
+
+  return BoatGuestBootstrap.of({ available: true, ensure, pair, activity });
 });
 
 export const layer = (release: BoatGuestRelease) => Layer.effect(BoatGuestBootstrap, make(release));

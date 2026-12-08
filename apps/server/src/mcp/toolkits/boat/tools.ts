@@ -4,7 +4,9 @@ import {
   BoatError,
   BoatLifecycleInput,
   BoatOperationReceipt,
+  BoatServer,
   BoatSnapshot,
+  ForwardCompatibleArray,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -29,7 +31,12 @@ const list = Tool.make("t3_boat_list", {
   ...shared,
   description:
     "List Boat machines and operation status on this controller. Use the managed ID for lifecycle actions.",
-  success: BoatSnapshot,
+  success: BoatSnapshot.mapFields((fields) => ({
+    ...fields,
+    servers: ForwardCompatibleArray(
+      BoatServer.mapFields(({ idleTimeoutSeconds: _, lastActivityAt: __, ...fields }) => fields),
+    ),
+  })),
 })
   .annotate(Tool.Readonly, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
@@ -39,7 +46,10 @@ const lifecycle = Tool.make("t3_boat_lifecycle", {
   description:
     "Create, stop, resume, or delete a Boat machine. Reuse the same UUID requestId on retries. A receipt means queued; check t3_boat_list for the outcome. Create and resume incur charges, stop interrupts work, and delete permanently removes the stopped disk and its threads. Set confirmed only after the user authorizes deletion.",
   parameters: Schema.Union([
-    Schema.Struct({ action: Schema.Literal("create"), ...BoatCreateInput.fields }),
+    BoatCreateInput.mapFields(({ idleTimeoutSeconds: _, ...fields }) => ({
+      action: Schema.Literal("create"),
+      ...fields,
+    })),
     Schema.Struct({ action: Schema.Literal("stop"), ...BoatLifecycleInput.fields }),
     Schema.Struct({ action: Schema.Literal("resume"), ...BoatLifecycleInput.fields }),
     Schema.Struct({ action: Schema.Literal("delete"), ...BoatDeleteInput.fields }),

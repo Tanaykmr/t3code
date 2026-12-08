@@ -13418,5 +13418,18 @@
       "v": "v"
     },
     "”"
-  ]
+  ],
+  "5a3bdfafd693bf88": "Väcker {name}…",
+  "a1b9f9fc2c4af412": "Den här anslutningen kan inte hantera Boat-maskiner.",
+  "8ed376876e867a8f": "Det gick inte att väcka {name}",
+  "2cf4e031b51b1a10": "Maskinen kom inte online i tid.",
+  "f6a16a8bffe06d0a": "Maskinen är inte längre tillgänglig.",
+  "333f139f06f2b648": "Av",
+  "874249a1962865f1": "{minutes} min",
+  "f6400b3599353e62": "Inaktivitetsgräns",
+  "90cc3988b43a501d": "Inaktivitetsgräns för {name}",
+  "e84ff7f522b040ec": "Inaktivitetsgränsen stoppar en oanvänd maskin i förtid. Den ändrar inte den maximala körtiden.",
+  "d6292bb5e9eb3ae3": "Stopp vid inaktivitet är av",
+  "d3a277baaab98e0b": "Stoppas efter {minutes} min inaktivitet",
+  "5b84f1f196bf407b": "Senaste aktivitet: {time}"
 }

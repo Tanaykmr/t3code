@@ -13406,5 +13406,18 @@
       "v": "v"
     },
     "”"
-  ]
+  ],
+  "5a3bdfafd693bf88": "Activando {name}…",
+  "a1b9f9fc2c4af412": "Esta conexión no puede administrar máquinas de Boat.",
+  "8ed376876e867a8f": "No se pudo activar {name}",
+  "2cf4e031b51b1a10": "La máquina no se conectó a tiempo.",
+  "f6a16a8bffe06d0a": "La máquina ya no está disponible.",
+  "333f139f06f2b648": "Desactivado",
+  "874249a1962865f1": "{minutes} min",
+  "f6400b3599353e62": "Límite de inactividad",
+  "90cc3988b43a501d": "Límite de inactividad de {name}",
+  "e84ff7f522b040ec": "El límite de inactividad detiene antes una máquina que no se usa. No cambia el tiempo máximo de funcionamiento.",
+  "d6292bb5e9eb3ae3": "Parada por inactividad desactivada",
+  "d3a277baaab98e0b": "Se detiene tras {minutes} min de inactividad",
+  "5b84f1f196bf407b": "Última actividad: {time}"
 }

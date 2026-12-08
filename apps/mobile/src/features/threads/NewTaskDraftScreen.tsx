@@ -12,6 +12,7 @@ import { useRememberThreadProject } from "./useRememberThreadProject";
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
+import { beginBoatUse, rememberBoatSendIntent, useBoatWakeLabel } from "../connection/boatUse";
 import { AppBar } from "../../components/ui/AppBar";
 import { ThreadId } from "@t3tools/contracts";
 
@@ -42,7 +43,7 @@ import {
 } from "@t3tools/contracts";
 
 import { ComposerEditor, type ComposerEditorHandle } from "../../components/ComposerEditor";
-import { composerContextImportsAtom } from "../../state/use-composer-drafts";
+import { composerContextImportsAtom, composerDraftsAtom } from "../../state/use-composer-drafts";
 import { abortComposerDraftOperations } from "../../state/composerDraftOperations";
 import { composerContextSendBlockReason } from "../../lib/composerContext";
 import { ComposerInlineControl } from "../../components/ComposerToolbar";
@@ -180,6 +181,8 @@ export function NewTaskDraftScreen(props: {
   const flowKey = newTaskFlowKey(currentRoute);
   const { getShare, isLoading: isIncomingShareInboxLoading } = useIncomingShare();
   const { projectScopes, selectedProject, selectedProjectKey, setProject } = flow;
+  const wakingLabel = useBoatWakeLabel(selectedProject?.environmentId ?? null);
+  const wakeBeforeStart = useRef(false);
   // selectedProject falls back to the environment's first project; remember only a chosen one.
   useRememberThreadProject(
     selectedProject &&
@@ -400,7 +403,7 @@ export function NewTaskDraftScreen(props: {
   const cycleEnvironment = () => {
     if (isComposerInteractionLocked) return true;
     const next = nextEnvironmentId(environments, switchingToEnvironmentId ?? selectedEnvironmentId);
-    if (next !== null) void switchEnvironment(next);
+    if (next !== null) void switchEnvironment(next, navigation.isFocused);
     return true;
   };
   const cycleEnvironmentCommands = environments.length > 1 ? (["cycleHost"] as const) : [];
@@ -617,7 +620,8 @@ export function NewTaskDraftScreen(props: {
       cloneBlocksStart ||
       !isIncomingShareReady ||
       isImportingShare ||
-      isComposerInteractionLocked
+      isComposerInteractionLocked ||
+      wakeBeforeStart.current
     ) {
       return null;
     }
@@ -712,8 +716,26 @@ export function NewTaskDraftScreen(props: {
     if (!message) {
       return null;
     }
+    const wakingBoat = beginBoatUse(selectedProject.environmentId);
+    if (wakingBoat) {
+      const originalDraft = appAtomRegistry.get(composerDraftsAtom)[draftKey];
+      wakeBeforeStart.current = true;
+      flow.setSubmitting(true);
+      const ready = await wakingBoat;
+      wakeBeforeStart.current = false;
+      if (
+        !ready ||
+        !navigation.isFocused() ||
+        appAtomRegistry.get(composerDraftsAtom)[draftKey] !== originalDraft ||
+        appAtomRegistry.get(composerContextImportsAtom)[draftKey]
+      ) {
+        flow.setSubmitting(false);
+        return null;
+      }
+    }
     // Persist locally before clearing or leaving the draft; server setup runs on the thread.
     flow.setSubmitting(true);
+    rememberBoatSendIntent(message.environmentId, message.messageId, navigation.isFocused);
     const queued = await settlePromise(() => enqueueThreadOutboxMessage(message));
     flow.setSubmitting(false);
     if (AsyncResult.isFailure(queued)) {
@@ -754,7 +776,7 @@ export function NewTaskDraftScreen(props: {
       ? cloneBlocksStart
         ? gt("Wait for the project clone to finish.")
         : flow.submitting
-          ? gt("Starting the thread…")
+          ? (wakingLabel ?? gt("Starting the thread…"))
           : flow.workspaceMode === "worktree" &&
               (!flow.isGitRepoKnown || (flow.isGitRepo && !flow.selectedBranchName))
             ? gt("Choose a base branch before creating a worktree.")
@@ -1154,7 +1176,11 @@ export function NewTaskDraftScreen(props: {
         onSendMessage={handleStart}
         offersSideChat={false}
         onSendCommand={async () => null}
-        onReconnectEnvironment={() => onReconnectEnvironment(selectedProject.environmentId)}
+        onReconnectEnvironment={() => {
+          if (!beginBoatUse(selectedProject.environmentId)) {
+            onReconnectEnvironment(selectedProject.environmentId);
+          }
+        }}
         canSwitchThreadProvider
         onRespondToApproval={async () => {}}
         onSelectUserInputOption={() => {}}

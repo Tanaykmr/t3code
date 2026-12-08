@@ -367,6 +367,7 @@ export const layerBootstrapUnavailable = Layer.succeed(
   BoatGuestBootstrap,
   BoatGuestBootstrap.of({
     available: false,
+    activity: Effect.fn("BoatGuestBootstrap.unavailableActivity")(() => Effect.succeed(null)),
     ensure: Effect.fn("BoatGuestBootstrap.unavailable")(function* () {
       return yield* new BoatBootstrapError({ reason: "unavailable" });
     }),

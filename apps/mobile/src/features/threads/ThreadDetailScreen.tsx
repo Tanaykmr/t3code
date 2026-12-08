@@ -1,5 +1,6 @@
 import { useIsRoomSeat } from "../../state/bots";
 import { ReadOnlyComposerBar } from "./ReadOnlyComposerBar";
+import { noteBoatActivity } from "../connection/boatUse";
 import { BotComposerSlot } from "../bots/BotRestoreFooter";
 import type { Bot } from "@t3tools/contracts";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
@@ -321,6 +322,7 @@ export interface ThreadDetailScreenProps {
       hasAttachmentsOrContext: boolean,
     ) => Promise<boolean | "responded">,
     onWillEnqueue?: () => void,
+    canContinueBoatSend?: () => boolean,
   ) => Promise<MessageId | null>;
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
@@ -1382,7 +1384,7 @@ function ThreadDetailBody(
           }
         : undefined;
     let dismissingKeyboard = false;
-    const messageId = await props.onSendMessage(followUp, declineBeforeDispatch, () => {
+    const onWillEnqueue = () => {
       if (
         scope.aborted ||
         Platform.OS !== "ios" ||
@@ -1392,7 +1394,13 @@ function ThreadDetailBody(
         return;
       setSendingWithKeyboard(true);
       dismissingKeyboard = true;
-    });
+    };
+    const messageId = await props.onSendMessage(
+      followUp,
+      declineBeforeDispatch,
+      onWillEnqueue,
+      () => !scope.aborted && navigation.isFocused(),
+    );
     if (messageId === null || scope.aborted) {
       return messageId;
     }
@@ -1539,7 +1547,13 @@ function ThreadDetailBody(
   };
 
   return (
-    <View className="flex-1" onLayout={handleScreenLayout}>
+    <View
+      className="flex-1"
+      onLayout={handleScreenLayout}
+      onTouchStart={() => {
+        if (showContent && navigation.isFocused()) noteBoatActivity(props.environmentId);
+      }}
+    >
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
       {props.draftMode ? (
         props.draftMode.content(
@@ -2069,7 +2083,10 @@ function ThreadDetailBody(
                                 }
                           }
                           bottomInset={composerBottomInset}
-                          onChangeDraftMessage={props.onChangeDraftMessage}
+                          onChangeDraftMessage={(value) => {
+                            if (navigation.isFocused()) noteBoatActivity(props.environmentId);
+                            props.onChangeDraftMessage(value);
+                          }}
                           onPickDraftMedia={props.onPickDraftMedia}
                           onPickDraftFiles={props.onPickDraftFiles}
                           onNativePasteImages={props.onNativePasteImages}

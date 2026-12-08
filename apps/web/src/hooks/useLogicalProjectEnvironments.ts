@@ -13,6 +13,7 @@ import {
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
 import { useProjects } from "../state/entities";
+import { useBoatGuestIds } from "../state/boat";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { useClientSettings } from "./useSettings";
 
@@ -24,6 +25,7 @@ export function useLogicalProjectEnvironments(
   const allProjects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const boatGuestIds = useBoatGuestIds(scratchDraft);
 
   if (!activeProject) return [];
   const environmentById = new Map(
@@ -46,7 +48,11 @@ export function useLogicalProjectEnvironments(
         environment.connection.phase,
         environment.serverConfig,
       );
-      if (scratchRoot === null && environment.environmentId !== activeProject.environmentId)
+      if (
+        scratchRoot === null &&
+        !(environment.entry.enabled && boatGuestIds.has(environment.environmentId)) &&
+        environment.environmentId !== activeProject.environmentId
+      )
         continue;
       const scratchProject =
         environment.environmentId === activeProject.environmentId

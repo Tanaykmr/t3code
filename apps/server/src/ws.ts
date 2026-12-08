@@ -137,6 +137,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Boat from "./boat/BoatService.ts";
+import { BoatGuestActivity, noteBoatGuestPresence } from "./boat/BoatGuestActivity.ts";
 import { isLoopbackHost } from "./startupAccess.ts";
 import { deriveAuthClientMetadata } from "./auth/utils.ts";
 import * as BotService from "./bots/BotService.ts";
@@ -1529,6 +1530,7 @@ export const layerWsRpc = (
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const boat = yield* Boat.BoatService;
+      const boatGuestActivity = yield* BoatGuestActivity;
       const bots = yield* BotService.BotService;
       const botChannels = yield* BotChannelService.BotChannelService;
       const botKnowledge = yield* BotKnowledgeService.BotKnowledgeService;
@@ -1993,6 +1995,7 @@ export const layerWsRpc = (
           secretReferences: true,
           secretRequestReferences: true,
           boatEnvironments: true,
+          ...(boatGuestActivity.enabled ? { boatGuestIdle: true } : {}),
           featureFlags: {
             secretProviders: featureFlags.secretProviders,
             tanstackSource: featureFlags.tanstackSource,
@@ -2121,7 +2124,12 @@ export const layerWsRpc = (
                   ),
                   Effect.map((result) => ({ sequence: result.sequence })),
                   Effect.mapError((cause) => {
-                    if (cause._tag === "EnvironmentAuthorizationError") return cause;
+                    if (
+                      cause._tag === "EnvironmentAuthorizationError" ||
+                      cause._tag === "BoatGuestStoppingError"
+                    ) {
+                      return cause;
+                    }
                     const detail = userFacingDispatchErrorMessage(cause);
                     return new OrchestrationV2DispatchCommandError({
                       commandId: command.commandId,
@@ -2472,6 +2480,9 @@ export const layerWsRpc = (
         [WS_METHODS.boatCreate]: (input) => boat.create(input),
         [WS_METHODS.boatStop]: (input) => boat.stop(input),
         [WS_METHODS.boatResume]: (input) => boat.resume(input),
+        [WS_METHODS.boatWake]: (input) => boat.wake(input),
+        [WS_METHODS.boatSetIdleTimeout]: (input) => boat.setIdleTimeout(input),
+        [WS_METHODS.boatPresence]: (_input) => noteBoatGuestPresence,
         [WS_METHODS.boatDelete]: (input) => boat.delete(input),
         [WS_METHODS.boatForget]: (input) => boat.forget(input),
         [WS_METHODS.boatPair]: (input) => boat.pair(input),
@@ -3905,6 +3916,7 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const boat = yield* Boat.BoatService;
+    const boatGuestActivity = yield* BoatGuestActivity;
     const sql = yield* SqlClient.SqlClient;
     return HttpRouter.add(
       "GET",
@@ -3995,6 +4007,7 @@ export const layer = Layer.unwrap(
               ),
               Layer.provide(Layer.succeed(NpmRelease.NpmRelease, npmRelease)),
               Layer.provide(Layer.succeed(Boat.BoatService, boat)),
+              Layer.provide(Layer.succeed(BoatGuestActivity, boatGuestActivity)),
               Layer.provide(Layer.succeed(ServerSelfUpdate.ServerSelfUpdate, serverSelfUpdate)),
               // Share server-lifetime PR caches so WS mutations invalidate every client's HTTP diffs.
               Layer.provide(Layer.succeed(PullRequestService.PullRequestService, pullRequests)),

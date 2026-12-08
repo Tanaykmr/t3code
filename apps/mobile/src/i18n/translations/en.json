@@ -5882,5 +5882,16 @@
   "0e5a64d21655b51d": "To use a skill explicitly, start your message with {command}.",
   "ddfbde0a22e9460f": "Skill description (optional)",
   "e8c274230ef8799d": "Last run was quiet",
-  "d00926ed83d2efda": "Could not connect to {name}"
+  "d00926ed83d2efda": "Could not connect to {name}",
+  "f6400b3599353e62": "Idle timeout",
+  "874249a1962865f1": "{minutes} min",
+  "ef9ab25a0ce34cac": "Off",
+  "7d414ead5f6ee811": "Stops after this much time without activity. It wakes when you use it again.",
+  "8ed376876e867a8f": "Could not wake {name}",
+  "d14fe1c6a1688dea": "Check that the Boat controller is connected, then try again.",
+  "5a3bdfafd693bf88": "Waking {name}…",
+  "dc4ecb439c4a0b18": "The Boat machine is stopping. Wake it and try sending again.",
+  "d3a277baaab98e0b": "Stops when idle after {minutes} min",
+  "d6292bb5e9eb3ae3": "Idle stop is off",
+  "49f8b89db6c4d8dd": "Last active {time}"
 }
