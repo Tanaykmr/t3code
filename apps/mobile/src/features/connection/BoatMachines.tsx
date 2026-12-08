@@ -27,11 +27,12 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react-native";
 import { useState, useSyncExternalStore } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
+import { Menu } from "../../components/ui/Menu";
 import { SecretTextInput } from "../../components/ui/SecretTextInput";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { useNowMinuteMs } from "../../lib/clock";
@@ -293,8 +294,6 @@ function BoatMachineRow({
     row.actions.has(action),
   );
   const guestId = row.paired ? server.guestEnvironmentId : null;
-  const disabled =
-    (actions.length === 0 && guestId === null && !row.connectable && !canEditIdle) || busy;
   const connect = async () => {
     setBusy(true);
     await connectGuest(row);
@@ -324,66 +323,88 @@ function BoatMachineRow({
       );
     }
   };
-  const openActions = () =>
-    Dialog.alert(server.displayName, labels.lifecycle[server.lifecycle], [
-      ...(row.connectable ? [{ text: gt("Connect"), onPress: () => void connect() }] : []),
-      ...actions.map((action) => ({
-        text: labels.action[action],
-        style:
-          action === "delete" || action === "forget"
-            ? ("destructive" as const)
-            : ("default" as const),
-        onPress: () => confirmThen(action),
-      })),
-      ...(canEditIdle
-        ? [{ text: gt("Idle timeout"), onPress: () => setEditingIdle((editing) => !editing) }]
-        : []),
-      ...(guestId === null
-        ? []
-        : [
-            {
-              text: gt("Manage {environment}", { environment: server.displayName }),
-              onPress: () => onOpenEnvironment(guestId),
-            },
-          ]),
-      { text: gt("Cancel"), style: "cancel" as const },
-    ]);
+  const menuItems = [
+    ...(row.connectable
+      ? [{ id: "connect", title: gt("Connect"), onPress: () => void connect() }]
+      : []),
+    ...actions.map((action) => ({
+      id: action,
+      title: labels.action[action],
+      attributes: { destructive: action === "delete" || action === "forget" },
+      onPress: () => confirmThen(action),
+    })),
+    ...(canEditIdle
+      ? [
+          {
+            id: "idle-timeout",
+            title: gt("Idle timeout"),
+            onPress: () => setEditingIdle((editing) => !editing),
+          },
+        ]
+      : []),
+    ...(guestId === null
+      ? []
+      : [
+          {
+            id: "manage",
+            title: gt("Manage {environment}", { environment: server.displayName }),
+            onPress: () => onOpenEnvironment(guestId),
+          },
+        ]),
+  ];
+  const disabled = busy || menuItems.length === 0;
+  const rowAccessibilityLabel = [accessibilityLabel, idlePolicy, lastActivity, retentionWarning]
+    .filter((part) => part !== null)
+    .join(". ");
+  const rowContent = (
+    <View
+      accessible={disabled}
+      accessibilityLabel={rowAccessibilityLabel}
+      accessibilityHint={disabled ? undefined : gt("Shows machine actions")}
+      accessibilityState={{ disabled, busy }}
+      className="min-h-14 flex-row items-center gap-3 p-4"
+    >
+      <View className={cn("size-1.5 rounded-full", TONE_CLASS[row.tone])} />
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="text-base font-t3-bold text-foreground" numberOfLines={1}>
+          {server.displayName}
+        </Text>
+        <Text className="text-sm text-foreground-muted" numberOfLines={1}>
+          {labels.lifecycle[server.lifecycle]}
+          {details.length > 0 ? ` · ${details.join(" · ")}` : ""}
+        </Text>
+        {idlePolicy === null ? null : (
+          <Text className="text-sm text-foreground-muted">{idlePolicy}</Text>
+        )}
+        {lastActivity === null ? null : (
+          <Text className="text-sm text-foreground-muted">{lastActivity}</Text>
+        )}
+        {stale ? <Text className="text-sm text-foreground-muted">{stale}</Text> : null}
+        {retentionWarning ? (
+          <Text className="text-sm text-foreground-muted">{retentionWarning}</Text>
+        ) : null}
+        {failure ? <Text className="text-sm text-danger-foreground">{failure}</Text> : null}
+      </View>
+    </View>
+  );
 
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={[accessibilityLabel, idlePolicy, lastActivity, retentionWarning]
-          .filter((part) => part !== null)
-          .join(". ")}
-        accessibilityHint={actions.length > 0 ? gt("Shows machine actions") : undefined}
-        accessibilityState={{ disabled, busy }}
-        disabled={disabled}
-        onPress={openActions}
-        className="min-h-14 flex-row items-center gap-3 p-4"
-      >
-        <View className={cn("size-1.5 rounded-full", TONE_CLASS[row.tone])} />
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-base font-t3-bold text-foreground" numberOfLines={1}>
-            {server.displayName}
-          </Text>
-          <Text className="text-sm text-foreground-muted" numberOfLines={1}>
-            {labels.lifecycle[server.lifecycle]}
-            {details.length > 0 ? ` · ${details.join(" · ")}` : ""}
-          </Text>
-          {idlePolicy === null ? null : (
-            <Text className="text-sm text-foreground-muted">{idlePolicy}</Text>
-          )}
-          {lastActivity === null ? null : (
-            <Text className="text-sm text-foreground-muted">{lastActivity}</Text>
-          )}
-          {stale ? <Text className="text-sm text-foreground-muted">{stale}</Text> : null}
-          {retentionWarning ? (
-            <Text className="text-sm text-foreground-muted">{retentionWarning}</Text>
-          ) : null}
-          {failure ? <Text className="text-sm text-danger-foreground">{failure}</Text> : null}
-        </View>
-      </Pressable>
+      {disabled ? (
+        rowContent
+      ) : (
+        <Menu
+          title={server.displayName}
+          accessibilityLabel={rowAccessibilityLabel}
+          accessibilityRole="button"
+          actions={menuItems.map(({ onPress: _onPress, ...action }) => action)}
+          onPressAction={({ nativeEvent }) =>
+            menuItems.find(({ id }) => id === nativeEvent.event)?.onPress()
+          }
+        >
+          {rowContent}
+        </Menu>
+      )}
       {editingIdle && canEditIdle ? (
         <View className="gap-2 px-4 pb-4" pointerEvents={busy ? "none" : "auto"}>
           <BoatIdleTimeoutControl value={idleTimeout} onSelect={saveIdleTimeout} />

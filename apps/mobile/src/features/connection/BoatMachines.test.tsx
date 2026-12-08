@@ -55,6 +55,26 @@ vi.mock("../../components/ui/Dialog", () => ({
   alert,
   confirm,
 }));
+vi.mock("../../components/ui/Menu", () => ({
+  Menu: ({
+    actions,
+    children,
+    onPressAction,
+  }: {
+    actions: Array<{ id: string; title: string }>;
+    children: ReactNode;
+    onPressAction: (event: { nativeEvent: { event: string } }) => void;
+  }) => (
+    <>
+      {children}
+      {actions.map(({ id, title }) => (
+        <button key={id} onClick={() => onPressAction({ nativeEvent: { event: id } })}>
+          {title}
+        </button>
+      ))}
+    </>
+  ),
+}));
 vi.mock("../../components/ui/SecretTextInput", () => ({
   SecretTextInput: ({ onSubmitEditing }: { onSubmitEditing: (value: string) => void }) => (
     <input
@@ -115,6 +135,7 @@ vi.mock("../../state/environments", () => ({
         serverConfig: { boatEnvironments: true },
         connection: { phase: "connected" },
       },
+      { environmentId: guestId, label: "Guest", serverConfig: null },
     ],
   }),
 }));
@@ -139,6 +160,7 @@ const journal = createBoatCreateJournal(
 );
 
 const environmentId = EnvironmentId.make("controller");
+const guestId = EnvironmentId.make("paired-boat");
 const privateRoute = Option.some({ socketUrl: "wss://controller.example/ws" });
 const routeAtom = Atom.make(privateRoute);
 const snapshotAtom = Atom.make(
@@ -149,7 +171,13 @@ const snapshotAtom = Atom.make(
   }),
 );
 
-function BoatSettings({ controllerSnapshot }: { readonly controllerSnapshot?: BoatSnapshot }) {
+function BoatSettings({
+  controllerSnapshot,
+  onOpenEnvironment = () => {},
+}: {
+  readonly controllerSnapshot?: BoatSnapshot;
+  readonly onOpenEnvironment?: (environmentId: EnvironmentId) => void;
+}) {
   const boat = useBoatControllers();
   return (
     <BoatMachinesSection
@@ -164,7 +192,7 @@ function BoatSettings({ controllerSnapshot }: { readonly controllerSnapshot?: Bo
               })),
             }
       }
-      onOpenEnvironment={() => {}}
+      onOpenEnvironment={onOpenEnvironment}
     />
   );
 }
@@ -266,11 +294,13 @@ it.each([false, true])(
 );
 
 it.each([null, 900] as const)(
-  "shows and edits idle timeout (%s) without waking the machine",
+  "keeps all paired machine actions reachable while editing idle timeout (%s)",
   async (idleTimeoutSeconds) => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     alert.mockClear();
+    sendRequest.mockClear();
     setIdle.mockClear().mockResolvedValue(AsyncResult.success(undefined));
+    const onOpenEnvironment = vi.fn();
     const managedId = BoatManagedId.make("stopped_machine");
     const lastActivityAt = "2026-12-07T16:35:00.000Z";
     const controllerSnapshot: BoatSnapshot = {
@@ -285,7 +315,7 @@ it.each([null, 900] as const)(
           lifecycle: "stopped",
           operation: null,
           sandboxId: "bx_22222222",
-          guestEnvironmentId: null,
+          guestEnvironmentId: guestId,
           origin: null,
           observedPower: "stopped",
           observedAt: null,
@@ -303,30 +333,31 @@ it.each([null, 900] as const)(
     const element = document.createElement("div");
     const root = createRoot(element);
     const button = (label: string) =>
-      Array.from(element.querySelectorAll("button")).find((node) =>
-        node.textContent?.includes(label),
-      )!;
+      Array.from(element.querySelectorAll("button")).find((node) => node.textContent === label);
     try {
       act(() =>
         root.render(
           <RegistryProvider>
-            <BoatSettings controllerSnapshot={controllerSnapshot} />
+            <BoatSettings
+              controllerSnapshot={controllerSnapshot}
+              onOpenEnvironment={onOpenEnvironment}
+            />
           </RegistryProvider>,
         ),
       );
-      expect(button("Sleeping machine").textContent).toContain(
+      expect(element.textContent).toContain(
         idleTimeoutSeconds === null ? "Idle stop is off" : "Stops when idle after 15 min",
       );
       const localTime = new Intl.DateTimeFormat("en", {
         dateStyle: "medium",
         timeStyle: "short",
       }).format(Date.parse(lastActivityAt));
-      expect(button("Sleeping machine").textContent).toContain(`Last active ${localTime}`);
-      act(() => button("Sleeping machine").click());
-      const edit = alert.mock.lastCall?.[2].find(
-        ({ text }: { text: string }) => text === "Idle timeout",
-      );
-      act(() => edit.onPress());
+      expect(element.textContent).toContain(`Last active ${localTime}`);
+      expect(button("Resume")).toBeDefined();
+      expect(button("Delete")).toBeDefined();
+      act(() => button("Manage Sleeping machine")!.click());
+      expect(onOpenEnvironment).toHaveBeenCalledExactlyOnceWith(guestId);
+      act(() => button("Idle timeout")!.click());
       const idleOption = Array.from(element.querySelectorAll("button")).find(
         (node) => node.textContent === (idleTimeoutSeconds === null ? "Off" : "15 min"),
       );
@@ -339,6 +370,8 @@ it.each([null, 900] as const)(
         environmentId,
         input: { managedId, idleTimeoutSeconds: 300 },
       });
+      expect(sendRequest).not.toHaveBeenCalled();
+      expect(alert).not.toHaveBeenCalled();
     } finally {
       act(() => root.unmount());
     }
