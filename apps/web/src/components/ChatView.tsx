@@ -3309,7 +3309,8 @@ export default function ChatView(props: ChatViewProps) {
     }
     // Workspace choices a draft keeps until its first send become this thread's pending
     // overrides, which apply only once its shell is here and survive the handoff to its route.
-    await waitForThreadShell(threadRef);
+    // Without the shell the draft stays, still holding them, and a retry waits for the thread.
+    if (!(await waitForThreadShell(threadRef, 30_000))) throw threadStillStartingError();
     if (draftThread.envMode === "worktree" && activeThread.worktreePath === null) {
       setPendingServerThreadEnvModeEntry({ threadId: threadRef.threadId, mode: "worktree" });
     }
