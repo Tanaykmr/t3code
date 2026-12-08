@@ -79,7 +79,14 @@ function setLifecycle(lifecycle: BoatServer["lifecycle"], supportsIdle = true) {
   appAtomRegistry.set(snapshot as never, AsyncResult.success(value, { waiting: true }) as never);
 }
 
-function setConnection(phase: "connected" | "reconnecting", directGuest = false) {
+function setConnection(
+  phase: "connected" | "reconnecting",
+  directGuest = false,
+  controller: {
+    phase: "connected" | "connecting" | "reconnecting";
+    serverConfig: { boatEnvironments: boolean } | null;
+  } = { phase: "connected", serverConfig: { boatEnvironments: true } },
+) {
   appAtomRegistry.set(
     environmentPresentations.presentationsAtom as never,
     new Map([
@@ -87,8 +94,8 @@ function setConnection(phase: "connected" | "reconnecting", directGuest = false)
         controllerId,
         {
           entry: { enabled: true },
-          connection: { phase: "connected" },
-          serverConfig: { boatEnvironments: true },
+          connection: { phase: controller.phase },
+          serverConfig: controller.serverConfig,
         },
       ],
       [
@@ -165,6 +172,52 @@ describe("web Boat actions", () => {
         description: "Controller refused wake",
       }),
     );
+  });
+
+  it("keeps an explicit wake pending while the controller connects and loads its inventory", async () => {
+    appAtomRegistry.set(snapshot as never, AsyncResult.initial() as never);
+    setConnection("reconnecting", false, { phase: "connecting", serverConfig: null });
+    expect(hasBoatGuest(guestId)).toBe(false);
+    const wake = requestBoatEnvironment(guestId);
+    expect(wake).not.toBeNull();
+    expect(requestBoatEnvironment(guestId)).toBe(wake);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.command).not.toHaveBeenCalled();
+
+    setConnection("reconnecting");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.command).not.toHaveBeenCalled();
+
+    setLifecycle("stopped");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.command).toHaveBeenCalledExactlyOnceWith(
+      appAtomRegistry,
+      "wake",
+      {
+        environmentId: controllerId,
+        input: { managedId: "managed", requestId: expect.any(String) },
+      },
+      { reportFailure: false },
+    );
+
+    setLifecycle("running");
+    setConnection("connected");
+    await expect(wake).resolves.toBe(true);
+  });
+
+  it("does not wake an environment when the only candidate reports no Boat support", async () => {
+    setConnection("reconnecting", false, { phase: "connecting", serverConfig: null });
+    const wake = requestBoatEnvironment(guestId);
+    expect(wake).not.toBeNull();
+
+    setConnection("reconnecting", false, {
+      phase: "connected",
+      serverConfig: { boatEnvironments: false },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(wake).resolves.toBe(true);
+    expect(requestBoatEnvironment(guestId)).toBeNull();
+    expect(mocks.command).not.toHaveBeenCalled();
   });
 
   it("does not wake through a legacy controller", () => {

@@ -30,20 +30,22 @@ import { environmentSession, readEnvironmentScope, readEnvironmentScopeDenied } 
 export const boatSnapshotAtom = (environmentId: EnvironmentId) =>
   serverEnvironment.boatLive({ environmentId, input: {} });
 
-const boatControllersAtom = Atom.make((get) =>
-  [...get(environmentPresentations.presentationsAtom).entries()].filter(
-    ([, environment]) =>
-      environment.entry.enabled && environment.serverConfig?.boatEnvironments === true,
-  ),
-);
 const boatGuestsAtom = Atom.make((get) => {
   const guests = new Map<EnvironmentId, BoatGuest>();
-  let discovering = false;
-  for (const [controllerId, environment] of get(boatControllersAtom)) {
+  const discoverySources = new Set<EnvironmentId>();
+  for (const [controllerId, environment] of get(environmentPresentations.presentationsAtom)) {
+    if (!environment.entry.enabled) continue;
+    const { phase } = environment.connection;
+    const connected = phase === "connected";
+    const canDiscover = connected || phase === "connecting" || phase === "reconnecting";
+    if (canDiscover && environment.serverConfig === null) discoverySources.add(controllerId);
+    if (environment.serverConfig?.boatEnvironments !== true) continue;
+
     const result = get(boatSnapshotAtom(controllerId));
     const snapshot = Option.getOrNull(AsyncResult.value(result));
-    const connected = environment.connection.phase === "connected";
-    if (snapshot === null && connected && result._tag !== "Failure") discovering = true;
+    if (canDiscover && snapshot === null && result._tag !== "Failure") {
+      discoverySources.add(controllerId);
+    }
     for (const server of snapshot?.servers ?? []) {
       if (server.guestEnvironmentId !== null && server.idleTimeoutSeconds !== undefined) {
         guests.set(server.guestEnvironmentId, {
@@ -54,7 +56,7 @@ const boatGuestsAtom = Atom.make((get) => {
       }
     }
   }
-  return { guests, discovering };
+  return { guests, discoverySources };
 });
 
 interface BoatGuest {
@@ -114,12 +116,16 @@ function waitForAtom<A, B>(
   });
 }
 
+function canDiscoverGuest(sources: ReadonlySet<EnvironmentId>, environmentId: EnvironmentId) {
+  return sources.size > (sources.has(environmentId) ? 1 : 0);
+}
+
 function discoverGuest(environmentId: EnvironmentId) {
   return waitForAtom(
     boatGuestsAtom,
-    ({ guests, discovering }) => {
+    ({ guests, discoverySources }) => {
       const guest = guests.get(environmentId);
-      return guest ?? (discovering ? undefined : null);
+      return guest ?? (canDiscoverGuest(discoverySources, environmentId) ? undefined : null);
     },
     DISCOVERY_TIMEOUT_MS,
   );
@@ -231,9 +237,15 @@ export function requestBoatEnvironment(
 ): Promise<boolean> | null {
   const existing = pending.get(environmentId);
   if (existing !== undefined) return existing;
-  const { guests, discovering } = appAtomRegistry.get(boatGuestsAtom);
+  const { guests, discoverySources } = appAtomRegistry.get(boatGuestsAtom);
   const guest = guests.get(environmentId);
-  if (!guest && (!discovering || (!afterFence && guestConnected(environmentId)))) return null;
+  if (
+    !guest &&
+    (!canDiscoverGuest(discoverySources, environmentId) ||
+      (!afterFence && guestConnected(environmentId)))
+  ) {
+    return null;
+  }
   if (!afterFence && guest?.server.lifecycle === "running" && guestConnected(environmentId)) {
     return null;
   }
