@@ -13432,5 +13432,10 @@
   "e84ff7f522b040ec": "Inaktivitetsgränsen stoppar en oanvänd maskin i förtid. Den ändrar inte den maximala körtiden.",
   "d6292bb5e9eb3ae3": "Stopp vid inaktivitet är av",
   "d3a277baaab98e0b": "Stoppas efter {minutes} min inaktivitet",
-  "5b84f1f196bf407b": "Senaste aktivitet: {time}"
+  "5b84f1f196bf407b": "Senaste aktivitet: {time}",
+  "a0d54d420f4dbbfb": "Ny Boat-maskin…",
+  "b99bae1587a83271": "Ny Boat-maskin",
+  "cc6bbdb04e0b2428": "Väcker…",
+  "6fa62850e7842442": "Senast kända status",
+  "68591ec4329beddf": "När {product} har anslutit till maskinen lägger du till projektet för att fortsätta arbeta med utkastet."
 }

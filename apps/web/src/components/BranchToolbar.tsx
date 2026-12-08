@@ -46,6 +46,7 @@ import {
   type BranchToolbarBranchSelectorHandle,
 } from "./BranchToolbarBranchSelector";
 import { BranchToolbarEnvironmentSelector } from "./BranchToolbarEnvironmentSelector";
+import { BoatMachineLabel, type BoatMachinePicker, useBoatPickerAction } from "./BoatMachinePicker";
 import { openAddProjectToMachine } from "./AddProjectToMachineDialog";
 import { type AddProjectTarget, useAddProjectTargets } from "../hooks/useAddProjectTargets";
 import { BranchToolbarEnvModeSelector } from "./BranchToolbarEnvModeSelector";
@@ -119,6 +120,7 @@ interface BranchToolbarProps {
   trailing?: ReactNode;
   availableEnvironments?: readonly EnvironmentOption[];
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
+  boatPicker?: BoatMachinePicker | undefined;
 }
 
 function showWorkspaceContextMenu(event: ReactMouseEvent, workspacePath: string) {
@@ -171,6 +173,7 @@ interface RunContextSelectorProps {
   showEnvironmentPicker: boolean;
   showEnvironmentIndicator: boolean;
   onEnvironmentChange: ((environmentId: EnvironmentId) => void) | undefined;
+  boatPicker?: BoatMachinePicker | undefined;
   effectiveEnvMode: EnvMode;
   activeWorktreePath: string | null;
   onEnvModeChange: (mode: EnvMode) => void;
@@ -195,6 +198,7 @@ const RunContextSelector = memo(function RunContextSelector({
   showEnvironmentPicker,
   showEnvironmentIndicator,
   onEnvironmentChange,
+  boatPicker,
   effectiveEnvMode: requestedEnvMode,
   activeWorktreePath,
   onEnvModeChange,
@@ -204,6 +208,7 @@ const RunContextSelector = memo(function RunContextSelector({
   addTargets,
   onAddToMachine,
 }: RunContextSelectorProps) {
+  const boatAction = useBoatPickerAction();
   const gt = useGT();
   const m = useMessages();
   const composerFloatingLayerProps = useComposerMenuProps();
@@ -311,7 +316,7 @@ const RunContextSelector = memo(function RunContextSelector({
   }
 
   return (
-    <Menu>
+    <Menu onOpenChangeComplete={boatAction.onOpenChangeComplete}>
       <MenuTrigger
         render={isPanel ? <ThreadDetailsControl part="select" /> : <ComposerControl size="xs" />}
         className={isPanel ? undefined : "min-w-0 max-w-[48%] flex-initial justify-start"}
@@ -361,11 +366,11 @@ const RunContextSelector = memo(function RunContextSelector({
               </MenuGroupLabel>
               <MenuRadioGroup
                 value={autoEnvironmentLabel ? "auto" : environmentId}
-                onValueChange={(value) =>
-                  value === "auto"
-                    ? onAutoEnvironment?.()
-                    : onEnvironmentChange?.(value as EnvironmentId)
-                }
+                onValueChange={(value) => {
+                  boatPicker?.clearSelection();
+                  if (value === "auto") onAutoEnvironment?.();
+                  else onEnvironmentChange?.(value as EnvironmentId);
+                }}
               >
                 {onAutoEnvironment && (
                   <MenuRadioItem
@@ -373,7 +378,10 @@ const RunContextSelector = memo(function RunContextSelector({
                     disabled={envLocked}
                     closeOnClick
                     onClick={() => {
-                      if (autoEnvironmentLabel) onAutoEnvironment?.();
+                      if (autoEnvironmentLabel) {
+                        boatPicker?.clearSelection();
+                        onAutoEnvironment?.();
+                      }
                     }}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
@@ -384,22 +392,44 @@ const RunContextSelector = memo(function RunContextSelector({
                     </span>
                   </MenuRadioItem>
                 )}
-                {availableEnvironments.map((env) => (
-                  <MenuRadioItem
-                    key={env.environmentId}
-                    disabled={
-                      envLocked || (!onEnvironmentChange && env.environmentId !== environmentId)
-                    }
-                    value={env.environmentId}
-                    closeOnClick
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <EnvironmentMachineIcon kind={env.machine} className="size-3" />
-                      <span className="min-w-0 truncate">{env.label}</span>
-                    </span>
-                  </MenuRadioItem>
-                ))}
+                {availableEnvironments
+                  .filter((env) => !boatPicker?.managedIds.has(env.environmentId))
+                  .map((env) => (
+                    <MenuRadioItem
+                      key={env.environmentId}
+                      disabled={
+                        envLocked || (!onEnvironmentChange && env.environmentId !== environmentId)
+                      }
+                      value={env.environmentId}
+                      closeOnClick
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <EnvironmentMachineIcon kind={env.machine} className="size-3" />
+                        <span className="min-w-0 truncate">{env.label}</span>
+                      </span>
+                    </MenuRadioItem>
+                  ))}
               </MenuRadioGroup>
+              {boatPicker && (boatPicker.rows.length > 0 || boatPicker.canCreate) ? (
+                <MenuGroup>
+                  <MenuGroupLabel>{gt("Boat machines")}</MenuGroupLabel>
+                  {boatPicker.rows.map((row) => (
+                    <MenuItem
+                      key={row.key}
+                      disabled={!boatPicker.canChoose(row)}
+                      onClick={() => boatAction.request(() => void boatPicker.choose(row))}
+                    >
+                      <BoatMachineLabel row={row} pending={boatPicker.pendingKey === row.key} />
+                    </MenuItem>
+                  ))}
+                  {boatPicker.canCreate && (
+                    <MenuItem onClick={() => boatAction.request(boatPicker.openCreate)}>
+                      <PlusIcon aria-hidden="true" className="size-3" />
+                      {gt("New Boat machine…")}
+                    </MenuItem>
+                  )}
+                </MenuGroup>
+              ) : null}
               {addTargets.length > 0 ? (
                 <MenuSub>
                   <MenuSubTrigger>
@@ -664,6 +694,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   onComposerFocusRequest,
   availableEnvironments,
   onEnvironmentChange,
+  boatPicker,
   trailing,
 }: BranchToolbarProps) {
   const m = useMessages();
@@ -718,11 +749,19 @@ export const BranchToolbar = memo(function BranchToolbar({
     ],
   );
 
-  const addTargets = useAddProjectTargets(activeProject, availableEnvironments);
-  const onAddToMachine = (targetEnvironmentId: EnvironmentId | null) =>
+  const addTargets = useAddProjectTargets(activeProject, availableEnvironments).filter(
+    (target) => !boatPicker?.managedIds.has(target.environmentId),
+  );
+  const onAddToMachine = (targetEnvironmentId: EnvironmentId | null) => {
+    boatPicker?.clearSelection();
     openAddProjectToMachine({ projectRef: activeProjectRef, targetEnvironmentId });
+  };
   // A project on one machine still gets the picker when it can be added to another.
-  const hasMultipleEnvironments = (availableEnvironments?.length ?? 0) > 1 || addTargets.length > 0;
+  const hasMultipleEnvironments =
+    (availableEnvironments?.filter((env) => !boatPicker?.managedIds.has(env.environmentId))
+      .length ?? 0) > 1 ||
+    addTargets.length > 0 ||
+    Boolean(boatPicker?.canCreate || boatPicker?.rows.length);
   const showEnvironmentPicker = hasMultipleEnvironments && onEnvironmentChange !== undefined;
   const activeEnvironmentOption =
     availableEnvironments?.find((env) => env.environmentId === environmentId) ?? null;
@@ -763,6 +802,7 @@ export const BranchToolbar = memo(function BranchToolbar({
             showEnvironmentPicker={showEnvironmentPicker}
             showEnvironmentIndicator={activeEnvironmentOption !== null}
             onEnvironmentChange={onEnvironmentChange}
+            boatPicker={boatPicker}
             effectiveEnvMode={effectiveEnvMode}
             activeWorktreePath={activeWorktreePath}
             onEnvModeChange={onEnvModeChange}
@@ -814,6 +854,7 @@ export const BranchToolbar = memo(function BranchToolbar({
             showEnvironmentPicker={showEnvironmentPicker}
             showEnvironmentIndicator={showEnvironmentIndicator}
             onEnvironmentChange={onEnvironmentChange}
+            boatPicker={boatPicker}
             effectiveEnvMode={effectiveEnvMode}
             activeWorktreePath={activeWorktreePath}
             onEnvModeChange={onEnvModeChange}
@@ -838,6 +879,7 @@ export const BranchToolbar = memo(function BranchToolbar({
               <BranchToolbarEnvironmentSelector
                 autoEnvironmentLabel={autoEnvironmentLabel}
                 onAutoEnvironment={onAutoEnvironment}
+                boatPicker={boatPicker}
                 envLocked={envLocked}
                 environmentId={environmentId}
                 availableEnvironments={availableEnvironments}

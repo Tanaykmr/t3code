@@ -13432,5 +13432,10 @@
   "e84ff7f522b040ec": "O limite de inatividade interrompe mais cedo uma máquina que não está em uso. Ele não altera o tempo máximo de execução.",
   "d6292bb5e9eb3ae3": "Parada por inatividade desativada",
   "d3a277baaab98e0b": "Para após {minutes} min de inatividade",
-  "5b84f1f196bf407b": "Última atividade: {time}"
+  "5b84f1f196bf407b": "Última atividade: {time}",
+  "a0d54d420f4dbbfb": "Nova máquina Boat…",
+  "b99bae1587a83271": "Nova máquina Boat",
+  "cc6bbdb04e0b2428": "Reativando…",
+  "6fa62850e7842442": "Último estado conhecido",
+  "68591ec4329beddf": "Quando {product} se conectar à máquina, adicione este projeto para continuar trabalhando no rascunho."
 }

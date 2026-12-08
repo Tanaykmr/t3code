@@ -13434,5 +13434,10 @@
   "e84ff7f522b040ec": "The idle timeout stops an unused machine early. It does not change the maximum runtime.",
   "d6292bb5e9eb3ae3": "Idle stop is off",
   "d3a277baaab98e0b": "Stops when idle after {minutes} min",
-  "5b84f1f196bf407b": "Last activity: {time}"
+  "5b84f1f196bf407b": "Last activity: {time}",
+  "a0d54d420f4dbbfb": "New Boat machine…",
+  "b99bae1587a83271": "New Boat machine",
+  "cc6bbdb04e0b2428": "Waking…",
+  "6fa62850e7842442": "Last known state",
+  "68591ec4329beddf": "After {product} connects to the machine, add this project to keep working on your draft."
 }

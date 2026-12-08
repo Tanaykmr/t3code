@@ -34,7 +34,7 @@ export function useBoatConnect() {
     });
     if (paired._tag === "Failure") {
       if (!isAtomCommandInterrupted(paired)) failed(squashAtomCommandFailure(paired));
-      return;
+      return false;
     }
     const connected = await connect({
       host: paired.value.origin,
@@ -43,12 +43,13 @@ export function useBoatConnect() {
     });
     if (connected._tag === "Failure") {
       if (!isAtomCommandInterrupted(connected)) failed(squashAtomCommandFailure(connected));
-      return;
+      return false;
     }
     toastManager.add({
       type: "success",
       title: gt("Connected to {name}", { name: row.server.displayName }),
       description: gt("Start threads on it from the environment picker."),
     });
+    return true;
   };
 }

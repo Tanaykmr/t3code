@@ -15,15 +15,19 @@ stop when idle and wake when you use it again. You pay Boat per second while a m
 
 ## Create and connect
 
-Choose **Add environment → Boat**, give the machine a name, pick a size, an idle timeout and a hard
-stop deadline, and choose **Create machine**. The row under **Boat machines** shows progress: Boat
-allocates the machine, then Talos installs and starts itself there.
+On web and desktop, choose an existing machine under **Boat machines** in the draft’s **Run on**
+picker, or choose **New Boat machine…**. Once the new machine connects, a draft without a project
+moves to it. For a Git project with a remote, Talos helps you add the project to the machine first.
+Your draft stays in place while the machine starts.
+
+You can also create one from **Add environment → Boat** in Settings. Give the machine a name,
+pick a size, an idle timeout and a hard stop deadline, and choose **Create machine**. Under
+**Boat machines**, you can see when the machine is ready.
 
 The device that pressed Create connects on its own once the machine is running, as long as it stays
-open. Any other device, or the same one later, uses **Connect** on the machine's row. The new
-environment then shows up in the environment picker, so you can open or clone a project on it and
-start threads as usual. Each device connects separately; a code that is never used expires after
-five minutes.
+open. On another device, choose the machine in the picker or use **Connect** in Settings. Once
+connected, you can open or clone a project on it and start threads as usual. Each device connects
+separately; a code that is never used expires after five minutes.
 
 ## Wake, stop and delete
 
