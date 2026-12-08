@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   serverConfig: vi.fn(),
   openScratch: vi.fn(),
   prepareTriage: vi.fn(),
+  beginBoatUse: vi.fn<(environmentId: EnvironmentId) => Promise<boolean> | null>(),
 }));
 vi.mock("../../state/atom-registry", () => ({
   appAtomRegistry: {
@@ -71,7 +72,7 @@ vi.mock("../../state/project-grouping", () => ({
   useMobileProjectGroupingSettings: () => ({ sidebarProjectGroupingMode: "none" }),
 }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
-vi.mock("../connection/boatUse", () => ({ beginBoatUse: () => null }));
+vi.mock("../connection/boatUse", () => ({ beginBoatUse: mocks.beginBoatUse }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => mocks.openScratch }));
 vi.mock("../triage/usePrepareTriage", () => ({ usePrepareTriage: () => mocks.prepareTriage }));
 vi.mock("../../state/use-remote-environment-registry", () => ({
@@ -130,13 +131,19 @@ function project(environment: string, id: string): EnvironmentProject {
   };
 }
 
-function setup() {
+function setup(additionalProjects: ReadonlyArray<EnvironmentProject> = []) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
   vi.clearAllMocks();
+  mocks.beginBoatUse.mockReset().mockReturnValue(null);
   const registry = AtomRegistry.make();
   mocks.registry.mockReturnValue(registry);
-  const projects = [project("one", "a"), project("one", "b"), project("two", "b")];
+  const projects = [
+    project("one", "a"),
+    project("one", "b"),
+    project("two", "b"),
+    ...additionalProjects,
+  ];
   mocks.projects.mockReturnValue(projects);
   mocks.presentation.mockReturnValue({
     isReady: true,
@@ -288,6 +295,36 @@ it("keeps the draft on a project the screen picks as it mounts", async () => {
     environmentId: "two",
     projectId: "b",
   });
+});
+
+it("keeps the newer environment when an earlier Boat wake completes", async () => {
+  const chosen = project("three", "a");
+  using screen = setup([chosen]);
+  await screen.render(true);
+  act(() => screen.current.setPrompt("keep the draft"));
+  const boat = EnvironmentId.make("two");
+  const wake = Promise.withResolvers<boolean>();
+  mocks.beginBoatUse.mockImplementation((environmentId) =>
+    environmentId === boat ? wake.promise : null,
+  );
+
+  const first: { switching?: Promise<boolean> } = {};
+  act(() => {
+    first.switching = screen.current.switchEnvironment(boat);
+  });
+  expect(screen.current.switchingToEnvironmentId).toBe(boat);
+  await act(async () => {
+    expect(await screen.current.switchEnvironment(chosen.environmentId)).toBe(true);
+  });
+  expect(screen.current.selectedProject).toEqual(chosen);
+
+  await act(async () => {
+    wake.resolve(true);
+    await expect(first.switching).resolves.toBe(false);
+  });
+  expect(screen.current.switchingToEnvironmentId).toBeNull();
+  expect(screen.current.selectedProject).toEqual(chosen);
+  expect(screen.current.prompt).toBe("keep the draft");
 });
 
 it("owns a status stream only while the draft is active, retaining draft choices on reopen", async () => {
