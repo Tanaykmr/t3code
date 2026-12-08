@@ -2,6 +2,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { changeRequestTermKind } from "../lib/changeRequestTerm";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Dialog from "../components/ui/Dialog";
+import { resolveBoatSendIntent } from "../features/connection/boatSendIntents";
 import {
   type EnvironmentProject,
   type EnvironmentThreadShell,
@@ -16,6 +17,7 @@ import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
 import {
   AuthOrchestrationOperateScope,
+  BoatGuestStoppingError,
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
@@ -754,6 +756,20 @@ function reportCommandFailure(
   };
 }
 
+const isBoatGuestStoppingError = Schema.is(BoatGuestStoppingError);
+
+function boatSendFence(messageId: MessageId, result: AtomCommandResult<unknown, unknown>) {
+  const error = AsyncResult.isFailure(result) ? Cause.squash(result.cause) : null;
+  if (!isBoatGuestStoppingError(error)) {
+    resolveBoatSendIntent(messageId, false);
+    return null;
+  }
+  return {
+    wake: resolveBoatSendIntent(messageId, true),
+    message: m(msg("The Boat machine is stopping. Wake it and try sending again.")),
+  };
+}
+
 interface ThreadOutboxRetry {
   readonly attempt: number;
   readonly notBefore: number;
@@ -1036,6 +1052,14 @@ export function createThreadOutboxDelivery(): {
         resendAfterSocketLoss: false,
       },
     });
+    const boatFence = boatSendFence(queuedMessage.messageId, deliveryResult);
+    if (boatFence) {
+      const { wake } = boatFence;
+      if (wake && (yield* Effect.interruptible(Effect.promise(() => wake)))) {
+        return yield* retryDelivery;
+      }
+      return yield* restoreQueuedMessage(persistedMessage, boatFence.message);
+    }
     if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
     const failure = reportCommandFailure(queuedMessage, deliveryResult, "start-turn");
     if (failure?.action === "retry") {
@@ -1213,6 +1237,14 @@ export function createThreadOutboxDelivery(): {
         worktreeBranchName: buildTemporaryWorktreeBranchName(randomHex),
       }),
     });
+    const boatFence = boatSendFence(queuedMessage.messageId, deliveryResult);
+    if (boatFence) {
+      const { wake } = boatFence;
+      if (wake && (yield* Effect.interruptible(Effect.promise(() => wake)))) {
+        return yield* retryDelivery;
+      }
+      return yield* restoreQueuedMessage(persistedMessage, boatFence.message);
+    }
     if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
     const failure = reportCommandFailure(queuedMessage, deliveryResult, "start-turn");
     if (failure?.action === "retry") {

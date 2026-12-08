@@ -1,6 +1,6 @@
 // The environment-provider driver for Boat. Callers pass a resolved key and an immutable resource
 // or operation ID; lifecycle policy stays in BoatService.
-import type { BoatMachineSize, EnvironmentId } from "@t3tools/contracts";
+import type { BoatMachineSize, BoatRequestId, EnvironmentId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
@@ -165,6 +165,17 @@ export interface BoatGuest {
   readonly origin: string;
 }
 
+export const BoatGuestActivity = Schema.Struct({
+  idleForMs: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  busy: Schema.Boolean,
+  reserved: Schema.Boolean,
+});
+export type BoatGuestActivity = typeof BoatGuestActivity.Type;
+
+export type BoatGuestIdleFence =
+  | { readonly reserve: BoatRequestId; readonly minimumIdleMs: number }
+  | { readonly release: BoatRequestId };
+
 /**
  * Installs or verifies T3 on an owned sandbox through fixed operations and returns the guest's
  * own identity. With `expected`, a guest that answers with another ID is a mismatch.
@@ -184,6 +195,11 @@ export class BoatGuestBootstrap extends Context.Service<
       readonly key: BoatKey;
       readonly sandboxId: string;
     }) => Effect.Effect<BoatPairingCredential, BoatBootstrapError | BoatApiError>;
+    readonly activity: (
+      key: BoatKey,
+      sandboxId: string,
+      fence?: BoatGuestIdleFence,
+    ) => Effect.Effect<BoatGuestActivity | null>;
   }
 >()("t3/boat/BoatApi/BoatGuestBootstrap") {}
 

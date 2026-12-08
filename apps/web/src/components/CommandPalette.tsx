@@ -147,6 +147,7 @@ import {
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../state/environments";
+import { requestBoatEnvironment } from "../state/boat";
 import {
   useAnyEnvironmentHiding,
   useDelegatedUnderParent,
@@ -897,6 +898,7 @@ function OpenCommandPaletteDialog(props: {
           clientSettings.sidebarThreadSortOrder,
         );
     if (latestThread) {
+      void requestBoatEnvironment(latestThread.environmentId);
       await navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(scopeThreadRef(latestThread.environmentId, latestThread.id)),
@@ -1974,6 +1976,7 @@ function OpenCommandPaletteDialog(props: {
                 query: linkedThreadSearch.query,
                 icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
                 runThread: async (thread) => {
+                  void requestBoatEnvironment(thread.environmentId);
                   await navigate({
                     to: "/$environmentId/$threadId",
                     params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
@@ -2074,6 +2077,7 @@ function OpenCommandPaletteDialog(props: {
         clientSettings.sidebarThreadSortOrder,
       );
       if (latestThread && latestThread.settledOverride !== "settled") {
+        void requestBoatEnvironment(latestThread.environmentId);
         await navigate({
           to: "/$environmentId/$threadId",
           params: buildThreadRouteParams(

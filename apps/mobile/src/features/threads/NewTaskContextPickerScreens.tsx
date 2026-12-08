@@ -2,6 +2,7 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
+import { useBoatWakeLabel } from "../connection/boatUse";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SelectionRow } from "../../components/ui/SelectionRow";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -193,9 +194,15 @@ export function NewTaskEnvironmentPickerRouteScreen() {
   const flow = useNewTaskFlow();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const wakingLabel = useBoatWakeLabel(flow.switchingToEnvironmentId);
   return (
     <View className="flex-1 bg-sheet" collapsable={false}>
-      <AppBar title={gt("Environment")} hideBottomBorder onBack={() => navigation.goBack()} />
+      <AppBar
+        title={gt("Environment")}
+        subtitle={wakingLabel ?? undefined}
+        hideBottomBorder
+        onBack={() => navigation.goBack()}
+      />
       <ScreenContent>
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
@@ -215,9 +222,11 @@ export function NewTaskEnvironmentPickerRouteScreen() {
                 disabled={flow.switchingToEnvironmentId !== null}
                 onPress={() => {
                   void Haptics.selectionAsync();
-                  void flow.switchEnvironment(environment.environmentId).then((switched) => {
-                    if (switched) navigation.goBack();
-                  });
+                  void flow
+                    .switchEnvironment(environment.environmentId, navigation.isFocused)
+                    .then((switched) => {
+                      if (switched && navigation.isFocused()) navigation.goBack();
+                    });
                 }}
                 selected={flow.selectedEnvironmentId === environment.environmentId}
                 title={environment.environmentLabel}

@@ -41,6 +41,7 @@ import { useThreadLifecycle } from "./chat/useThreadLifecycle";
 import { useRightPanelActions } from "./chat/useRightPanelActions";
 import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useChatTerminalActions";
 import { useComposerSend } from "./chat/useComposerSend";
+import { useBoatThreadTurn } from "./chat/useBoatThreadTurn";
 import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
@@ -140,6 +141,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
+  type SyntheticEvent,
   type SetStateAction,
   use,
   useEffect,
@@ -403,7 +405,17 @@ import { useComposerHandleContext } from "../composerHandleContext";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { assetEnvironment } from "../state/assets";
-import { readEnvironmentScope, readPreparedConnection } from "../state/session";
+import {
+  readEnvironmentScope,
+  readPreparedConnection,
+  useEnvironmentScopeDenied,
+} from "../state/session";
+import {
+  noteBoatInteraction,
+  requestBoatEnvironment,
+  useBoatGuestLifecycle,
+  waitForBoatScope,
+} from "../state/boat";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
@@ -516,9 +528,7 @@ export default function ChatView(props: ChatViewProps) {
   const setThreadInteractionMode = useOrchestrationCommand(threadEnvironment.setInteractionMode, {
     reportFailure: false,
   });
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
-    reportFailure: false,
-  });
+  const startThreadTurn = useBoatThreadTurn();
   const createAttachmentAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
@@ -1307,6 +1317,21 @@ export default function ChatView(props: ChatViewProps) {
     activeThread == null ? null : (environmentById.get(activeThread.environmentId) ?? null);
   const activeEnvironmentUnavailable =
     activeEnvironment !== null && activeEnvironment.connection.phase !== "connected";
+  const boatGuest = useBoatGuestLifecycle(activeThread?.environmentId ?? null);
+  const boatPresenceEnabled =
+    boatGuest !== null || activeEnvironment?.serverConfig?.boatGuestIdle === true;
+  const boatWakeRequired =
+    boatGuest !== null && (activeEnvironmentUnavailable || boatGuest !== "running");
+  const threadOperateDenied = useEnvironmentScopeDenied(
+    boatWakeRequired ? environmentId : null,
+    AuthOrchestrationOperateScope,
+  );
+  const terminalOperateDenied = useEnvironmentScopeDenied(
+    boatWakeRequired ? environmentId : null,
+    AuthTerminalOperateScope,
+  );
+  const canSubmitComposer = canOperateThread || (boatWakeRequired && !threadOperateDenied);
+  const canStartTerminal = canOperateTerminal || (boatWakeRequired && !terminalOperateDenied);
   const activeEnvironmentUnavailableLabel = activeEnvironment?.label ?? null;
   const activeEnvironmentUnavailableState = (() => {
     if (!activeEnvironmentUnavailable || !activeEnvironmentUnavailableLabel || !activeEnvironment) {
@@ -2047,6 +2072,13 @@ export default function ChatView(props: ChatViewProps) {
   const sendAppMessage = async (text: string) => {
     if (!isServerThread || activeThreadId === null) {
       throw new Error(gt("Messages from apps need a started thread."));
+    }
+    const wake = requestBoatEnvironment(environmentId);
+    if (
+      wake !== null &&
+      (!(await wake) || !(await waitForBoatScope(environmentId, AuthOrchestrationOperateScope)))
+    ) {
+      throw new Error(gt("Could not send the app's message."));
     }
     const result = await startThreadTurn({
       environmentId,
@@ -2999,7 +3031,7 @@ export default function ChatView(props: ChatViewProps) {
     },
     fallback: (command) => {
       const scriptId = projectScriptIdFromCommand(command);
-      if (!scriptId || !activeProject || !canOperateTerminal) return undefined;
+      if (!scriptId || !activeProject || !canStartTerminal) return undefined;
       const script = activeProjectScripts.find((entry) => entry.id === scriptId);
       return script ? () => void runProjectScriptStable(script) : undefined;
     },
@@ -3182,7 +3214,6 @@ export default function ChatView(props: ChatViewProps) {
     queuedRunEdit,
     isRevertingCheckpoint,
     threadDetailLoading,
-    activeEnvironmentUnavailable,
     isSendBusy,
     sendQueuesBehindSetup,
     isDraftHeroState,
@@ -3573,10 +3604,23 @@ export default function ChatView(props: ChatViewProps) {
     addFiles: addDroppedFilesToComposer,
     addFolders: addDroppedFoldersToComposer,
   });
+  const handleBoatInteraction = (event: SyntheticEvent<HTMLDivElement>) => {
+    if (
+      boatPresenceEnabled &&
+      event.target instanceof Element &&
+      event.target.closest("[data-boat-thread-surface]") === event.currentTarget
+    ) {
+      noteBoatInteraction(activeThread.environmentId, event.nativeEvent);
+    }
+  };
 
   const content = (
     <div
       ref={setWorkspaceLayoutElement}
+      data-boat-thread-surface=""
+      onKeyDownCapture={boatPresenceEnabled ? handleBoatInteraction : undefined}
+      onPointerDownCapture={boatPresenceEnabled ? handleBoatInteraction : undefined}
+      onWheelCapture={boatPresenceEnabled ? handleBoatInteraction : undefined}
       className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
     >
       {embedded ? null : (
@@ -3910,7 +3954,7 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
-                                canOperateThread={canOperateThread}
+                                canOperateThread={canSubmitComposer}
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
                                 supportsMultipleModels={
@@ -3951,7 +3995,7 @@ export default function ChatView(props: ChatViewProps) {
                                 canResume={canResume}
                                 isRevertingCheckpoint={isRevertingCheckpoint}
                                 sendDisabledReason={
-                                  !canOperateThread
+                                  !canSubmitComposer
                                     ? gt("This connection cannot change threads.")
                                     : isEnvironmentChanging
                                       ? gt("Preparing machine")
@@ -3959,7 +4003,7 @@ export default function ChatView(props: ChatViewProps) {
                                         ? gt("Rewinding conversation")
                                         : feedbackUploading
                                           ? gt("Sending feedback")
-                                          : threadDetailLoading
+                                          : threadDetailLoading && !boatWakeRequired
                                             ? gt("Messages loading")
                                             : worktreeSetupBlocksSend
                                               ? gt("Preparing worktree")
@@ -3987,6 +4031,7 @@ export default function ChatView(props: ChatViewProps) {
                                     : undefined
                                 }
                                 environmentUnavailable={activeEnvironmentUnavailableState}
+                                boatWakeRequired={boatWakeRequired}
                                 activePendingApproval={activePendingApproval}
                                 pendingApprovals={pendingApprovals}
                                 onHeldRequestIdsChange={onHeldRequestIdsChange}
@@ -4340,7 +4385,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddDevice={addDeviceSurfaceStable}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
           browserAvailable={canOperatePreview && browserAvailable}
-          terminalAvailable={activeProject !== null && canOperateTerminal}
+          terminalAvailable={activeProject !== null && canStartTerminal}
           diffAvailable={isServerThread && diffAvailable}
           filesAvailable={activeProject !== null}
           pullRequestAvailable={pullRequestSurfaceAvailable}

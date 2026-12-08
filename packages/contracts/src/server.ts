@@ -783,6 +783,7 @@ export const ServerConfig = Schema.Struct({
   secretRequestReferences: Schema.optionalKey(Schema.Boolean),
   /** This server can create and manage Boat environments through the `boat.*` methods. */
   boatEnvironments: Schema.optionalKey(Schema.Boolean),
+  boatGuestIdle: Schema.optionalKey(Schema.Boolean),
   scratchWorkspaceRoot: Schema.optionalKey(TrimmedNonEmptyString),
   newProjectsRoot: Schema.optionalKey(TrimmedNonEmptyString),
   /**

@@ -5,6 +5,7 @@ import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { useNowMinuteMs } from "../../lib/clock";
 import { m, type MessageResolver } from "../../i18n/messages";
 import * as Dialog from "../../components/ui/Dialog";
+import { beginBoatUse } from "../connection/boatUse";
 import React, { useRef, useState } from "react";
 
 import type {
@@ -200,7 +201,10 @@ type NewTaskFlowContextValue = {
     readonly kind: "missing" | "pickProject";
   } | null;
   readonly selectEnvironment: (environmentId: EnvironmentId) => void;
-  readonly switchEnvironment: (environmentId: EnvironmentId) => Promise<boolean>;
+  readonly switchEnvironment: (
+    environmentId: EnvironmentId,
+    canContinue?: () => boolean,
+  ) => Promise<boolean>;
   readonly switchingToEnvironmentId: EnvironmentId | null;
   readonly setSelectedModelKey: (
     key: string | null,
@@ -628,33 +632,47 @@ export function NewTaskFlowProvider(
     null,
   );
   const latestSwitchRef = useRef<object | null>(null);
-  const switchEnvironment = async (environmentId: EnvironmentId): Promise<boolean> => {
-    if (environmentId === selectedEnvironmentId) {
+  const switchEnvironment = async (
+    environmentId: EnvironmentId,
+    canContinue?: () => boolean,
+  ): Promise<boolean> => {
+    const request = {};
+    latestSwitchRef.current = request;
+    const finish = () => {
+      if (latestSwitchRef.current !== request) return false;
       latestSwitchRef.current = null;
       setSwitchingToEnvironmentId(null);
       return true;
+    };
+    const { draftKey, projectKey } = readFlow();
+    const wake = beginBoatUse(environmentId);
+    if (wake) {
+      setSwitchingToEnvironmentId(environmentId);
+      const ready = await wake;
+      if (latestSwitchRef.current !== request) return false;
+      if (!ready || canContinue?.() === false || readFlow().projectKey !== projectKey) {
+        finish();
+        return false;
+      }
     }
+    if (environmentId === selectedEnvironmentId) return finish();
     if (!isScratchDraft) {
+      finish();
       selectEnvironment(environmentId);
       return true;
     }
-    const request = {};
-    latestSwitchRef.current = request;
     setSwitchingToEnvironmentId(environmentId);
     // A triage draft takes its session along: the playbook and context files
     // exist only on the machine that prepared them.
-    const { draftKey, projectKey } = readFlow();
     const triage =
       draftKey !== null && isTriagePrompt(getComposerDraftSnapshot(draftKey).text)
         ? await prepareTriage(environmentId)
         : null;
     const result =
       triage?._tag === "Failure" ? triage : await openScratch({ environmentId, input: {} });
-    if (latestSwitchRef.current !== request) return false;
-    latestSwitchRef.current = null;
-    setSwitchingToEnvironmentId(null);
+    if (!finish()) return false;
     // A project picked while this waited stands.
-    if (readFlow().projectKey !== projectKey) return false;
+    if (canContinue?.() === false || readFlow().projectKey !== projectKey) return false;
     if (result._tag === "Success") {
       if (triage?._tag === "Success" && draftKey !== null && readFlow().draftKey === draftKey) {
         // Read now, so text typed while the machine prepared the session is kept.

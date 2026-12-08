@@ -84,6 +84,7 @@ import type {
 } from "playwright-core";
 
 import { PENDING_ATTACHMENT_THREAD_SEGMENT } from "../attachmentStore.ts";
+import { BoatGuestActivity } from "../boat/BoatGuestActivity.ts";
 import * as ServerConfig from "../config.ts";
 import { resolveRootCliCommand } from "../cli/invocation.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -710,6 +711,8 @@ const make = Effect.gen(function* () {
     string,
     { readonly agentId: string | null; promise?: Promise<ServerTab> }
   >();
+  const guestActivity = yield* BoatGuestActivity;
+  guestActivity.registerCheck(Effect.sync(() => pendingTabs.size > 0 || tabs.size > 0));
 
   const closedPendingTabs = new Set<string>();
   const adoptedPages = new Map<string, { readonly page: Page; readonly openerTabId: string }>();
@@ -1249,6 +1252,9 @@ const make = Effect.gen(function* () {
     if (adopted?.page.isClosed()) throw new Error("The popup closed before it opened.");
     if (!desktop) await prepareContext(context);
     const page = adopted?.page ?? desktop?.page ?? (await context.newPage());
+    if (guestActivity.enabled && desktop === null && !page.isClosed()) {
+      page.once("close", guestActivity.trackResource());
+    }
     if (!desktop) opened.push(() => page.close());
     const cdp = await context.newCDPSession(page);
     await installPdfDocumentNavigation(cdp);

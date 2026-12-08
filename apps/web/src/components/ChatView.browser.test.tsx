@@ -1,4 +1,10 @@
-import { createMemoryHistory } from "@tanstack/react-router";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   BotId,
@@ -33,6 +39,9 @@ import { AppRoot } from "~/AppRoot";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
+import { ThreadRouteView } from "~/components/ThreadRouteView";
+import { SharedTooltipProvider } from "~/components/ui/shared-tooltip";
+import { SidebarProvider } from "~/components/ui/sidebar";
 import {
   clearComposerDraftsEnvironment,
   DraftId,
@@ -40,13 +49,15 @@ import {
 } from "~/composerDraftStore";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "~/diffPanelStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { useThreadRouteTarget } from "~/hooks/useThreadRouteTarget";
+import { I18nProvider } from "~/i18n/I18nProvider";
 import stylesheet from "~/index.css?inline";
 import { environmentContextRecord } from "~/lib/composerContextRecords";
 import { startWorkspaceFocus } from "~/lib/workspaceFocus";
 import { usePromptStashStore } from "~/promptStashStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { appAtomRegistry, AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 import { environmentThreadDetails } from "~/state/threads";
 import {
   ENVIRONMENT_ID,
@@ -979,8 +990,13 @@ it("opening a thread or returning to the window on a touch tablet does not focus
   expect(document.activeElement).not.toBe(composer.element());
 });
 
+function MountedThreadLayout() {
+  const target = useThreadRouteTarget();
+  return target === null ? null : <ThreadRouteView target={target} />;
+}
+
 it("a mounted thread view lets go of the thread structures it has replaced", async () => {
-  // Items are shared with the fixture, so a reopen's snapshot also carries the earlier updates.
+  // A reopen's snapshot carries the earlier updates.
   const history = threadWithHistory("updated", 3);
   const items = [...history.items];
   const updated = { ...history, items };
@@ -990,25 +1006,45 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
-  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  const root = createRootRoute({ component: MountedThreadLayout });
+  const threadRoute = createRoute({
+    getParentRoute: () => root,
+    path: "$environmentId/$threadId",
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([threadRoute]),
+    history: createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${other.id}`] }),
+    defaultPendingMinMs: 0,
+  });
   await router.load();
-  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await using screen = await render(
+    <I18nProvider>
+      <AppAtomRegistryProvider>
+        <SharedTooltipProvider>
+          <SidebarProvider className="h-dvh! min-h-0!">
+            <RouterProvider router={router} />
+          </SidebarProvider>
+        </SharedTooltipProvider>
+      </AppAtomRegistryProvider>
+    </I18nProvider>,
+    // The fixture router keeps its root-mounted ThreadRouteView across both thread routes.
+    { router: false },
+  );
   const open = async (threadId: ThreadId, text: string) => {
-    await act(() =>
-      router.navigate({
-        to: "/$environmentId/$threadId",
-        params: { environmentId: ENVIRONMENT_ID, threadId },
-      }),
-    );
-    await expect.element(page.getByText(text).first()).toBeVisible();
+    await router.navigate({
+      to: "/$environmentId/$threadId",
+      params: { environmentId: ENVIRONMENT_ID, threadId },
+      replace: true,
+    });
+    await expect.element(screen.getByText(text).first()).toBeVisible();
   };
   const structureAtom = environmentThreadDetails.quietThreadAtom(
     scopeThreadRef(ENVIRONMENT_ID, updated.id),
   );
+  await expect.element(screen.getByText("Answer 2 for other.").first()).toBeVisible();
 
   // Each round, a new answer arrives while the thread is shown, then the user switches away.
   const shown: Array<WeakRef<object>> = [];
-  await open(other.id, "Answer 2 for other.");
   for (let round = 0; round < 6; round++) {
     await open(updated.id, round === 0 ? "Answer 2 for updated." : `Update ${round - 1}.`);
     const update = assistantItem(
@@ -1019,8 +1055,8 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
       `Update ${round}.`,
     );
     items.push(update);
-    await act(() => emitThreadEvent(updated.id, { type: "turn-item.updated", payload: update }));
-    await expect.element(page.getByText(`Update ${round}.`)).toBeVisible();
+    await emitThreadEvent(updated.id, { type: "turn-item.updated", payload: update });
+    await expect.element(screen.getByText(`Update ${round}.`)).toBeVisible();
     shown.push(new WeakRef(appAtomRegistry.get(structureAtom)!.projection));
     await open(other.id, "Answer 2 for other.");
   }

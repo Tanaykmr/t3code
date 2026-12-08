@@ -251,6 +251,7 @@ vi.mock("../state/entities", () => {
   };
 });
 vi.mock("../state/projects", () => ({ defaultProjectFallbackReadyAtom: () => true }));
+vi.mock("../state/boat", () => ({ requestBoatEnvironment: () => null }));
 vi.mock("../state/olderSettledShelf", () => ({ readUnloadedThreadCount: () => 0 }));
 vi.mock("../state/presentation", () => ({
   environmentSummaries: { connectedEnvironmentIdsAtom: "connected-environment-ids" },

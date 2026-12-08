@@ -8,7 +8,7 @@ import {
   type BoatServer,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   boatCost,
@@ -18,8 +18,91 @@ import {
   boatRows,
   createBoatAutoConnect,
   createBoatCreateJournal,
+  createBoatWakeCoordinator,
   type SavedBoatCreate,
 } from "./boat.ts";
+
+function wakeHarness(lifecycle: BoatServer["lifecycle"], connected = false) {
+  let state = { lifecycle, connected };
+  const observers = new Set<() => void>();
+  const wake = vi.fn(async () => {});
+  return {
+    wake,
+    observers,
+    target: {
+      key: "machine",
+      read: () => state,
+      subscribe: (listener: () => void) => {
+        observers.add(listener);
+        return () => void observers.delete(listener);
+      },
+      wake,
+    },
+    publish(lifecycle: BoatServer["lifecycle"], connected = false) {
+      state = { lifecycle, connected };
+      for (const observer of observers) observer();
+    },
+  };
+}
+
+describe("Boat wake on use", () => {
+  it("shares a wake and sends the queued message only when the guest has reconnected", async () => {
+    const guest = wakeHarness("stopped");
+    const controller = createBoatWakeCoordinator();
+    const send = vi.fn();
+    const first = controller.ensure(guest.target);
+    const second = controller.ensure(guest.target);
+    const queued = first.then(() => send("Keep this message"));
+
+    expect(first).toBe(second);
+    expect(controller.isPending("machine")).toBe(true);
+    await Promise.resolve();
+    expect(guest.wake).toHaveBeenCalledTimes(1);
+    guest.publish("running");
+    await Promise.resolve();
+    expect(send).not.toHaveBeenCalled();
+    guest.publish("running", true);
+    await queued;
+    expect(send).toHaveBeenCalledExactlyOnceWith("Keep this message");
+    expect(controller.isPending("machine")).toBe(false);
+    expect(guest.observers.size).toBe(0);
+  });
+
+  it("holds a definitively rejected action through the idle fence and the ensuing stop", async () => {
+    const guest = wakeHarness("running", true);
+    const controller = createBoatWakeCoordinator();
+    const admitted = vi.fn();
+    const pending = controller.ensure({ ...guest.target, afterFence: true }).then(admitted);
+    await Promise.resolve();
+    expect(admitted).not.toHaveBeenCalled();
+    guest.publish("stopping", true);
+    guest.publish("stopped");
+    await Promise.resolve();
+    expect(guest.wake).toHaveBeenCalledTimes(1);
+    guest.publish("provisioning");
+    guest.publish("running", true);
+    await pending;
+    expect(admitted).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects without releasing the send when the guest cannot reconnect", async () => {
+    vi.useFakeTimers();
+    try {
+      const guest = wakeHarness("running");
+      const controller = createBoatWakeCoordinator(10);
+      const send = vi.fn();
+      const rejected = expect(controller.ensure(guest.target).then(send)).rejects.toMatchObject({
+        reason: "timeout",
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      await rejected;
+      expect(send).not.toHaveBeenCalled();
+      expect(guest.observers.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 // Wire JSON as a controller sends it; web and mobile both read rows through boatRows.
 const CONTROLLER = EnvironmentId.make("env-controller");

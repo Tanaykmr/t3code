@@ -32,6 +32,7 @@ import { replayAndBufferProjectedLiveEvents } from "./LiveStreamBudget.ts";
 import type { UnsequencedProjectEvent } from "../persistence/OrchestrationEventStore.ts";
 import { projectStoredEventForWire } from "./WireProjection.ts";
 import { makeRunOutcomeRecorder, type RunOutcome } from "./RunMetrics.ts";
+import { BoatGuestActivity } from "../boat/BoatGuestActivity.ts";
 
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -284,6 +285,24 @@ const layerBase: Layer.Layer<
   EventSinkV2,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const guestActivity = yield* BoatGuestActivity;
+    if (guestActivity.enabled) {
+      guestActivity.registerCheck(
+        sql<{ busy: number }>`
+          SELECT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_runs
+            WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+          ) OR EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_turn_items
+            WHERE type IN ('command_execution', 'dynamic_tool', 'subagent')
+              AND status IN ('pending', 'running', 'waiting')
+          ) AS busy
+        `.pipe(
+          Effect.map((rows) => rows[0]?.busy !== 0),
+          Effect.orElseSucceed(() => true),
+        ),
+      );
+    }
     const threadViewers = yield* ThreadViewers.ThreadViewers;
     const commandReceipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
     const effectOutbox = yield* EffectOutbox.EffectOutboxV2;
@@ -352,7 +371,7 @@ const layerBase: Layer.Layer<
               Effect.suspend(() => (holdsLane ? publishLane.release(1) : Effect.void)),
             ),
           );
-      });
+      }).pipe(guestActivity.track);
 
     // A user can answer after terminal normalization reads the pending request.
     // Recheck inside the write transaction so stale cleanup cannot erase answers.
@@ -450,6 +469,34 @@ const layerBase: Layer.Layer<
     const applyStoredEvents =
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
       Effect.fnUntraced(function* (storedEvents: ReadonlyArray<OrchestrationV2StoredEvent>) {
+        if (guestActivity.enabled) {
+          for (const { event } of storedEvents) {
+            if (
+              event.type === "run.created" ||
+              event.type === "run.updated" ||
+              (event.type === "turn-item.updated" &&
+                (event.payload.type === "command_execution" ||
+                  event.payload.type === "dynamic_tool" ||
+                  event.payload.type === "subagent"))
+            ) {
+              if (
+                guestActivity.stopping() &&
+                (event.payload.status === "queued" ||
+                  event.payload.status === "preparing" ||
+                  event.payload.status === "starting" ||
+                  event.payload.status === "pending" ||
+                  event.payload.status === "running" ||
+                  event.payload.status === "waiting")
+              ) {
+                return yield* new EventSinkWriteError({
+                  eventCount: storedEvents.length,
+                  cause: "Boat guest has a stop reservation",
+                });
+              }
+              guestActivity.note();
+            }
+          }
+        }
         yield* Effect.forEach(storedEvents, (stored) => projectionStore.apply(stored.event), {
           concurrency: 1,
         });

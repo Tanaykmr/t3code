@@ -12,7 +12,13 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { randomUUID } from "~/lib/utils";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { useProject, useQuietThreadShell } from "../../state/entities";
-import { readEnvironmentScope } from "../../state/session";
+import {
+  hasBoatGuest,
+  requestBoatEnvironment,
+  retryAfterBoatStop,
+  waitForBoatScope,
+} from "../../state/boat";
+import { readEnvironmentScope, readEnvironmentScopeDenied } from "../../state/session";
 import { terminalEnvironment } from "../../state/terminal";
 import { useKnownTerminalSessions } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -54,6 +60,11 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
 
   const canWrite = () =>
     threadRef !== null && readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope);
+  const canStart = () =>
+    canWrite() ||
+    (threadRef !== null &&
+      !readEnvironmentScopeDenied(threadRef.environmentId, AuthTerminalOperateScope) &&
+      hasBoatGuest(threadRef.environmentId));
 
   // Server lists lag and colliding ids share a PTY; without read access, suffix ids to avoid unseen sessions.
   const allocateTerminalId = () => {
@@ -92,27 +103,42 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
     readonly stopOnSettle?: boolean;
     readonly size?: { readonly cols: number; readonly rows: number };
   }) => {
-    if (!threadRef || !canWrite() || !project) return null;
+    if (!threadRef || !canStart() || !project) return null;
     const location = input.location ?? defaultLaunchLocation();
     if (!location) return null;
-    const terminalId = input.terminalId ?? allocateTerminalId();
-    input.place(terminalId);
-    const result = openTerminalCommand({
-      environmentId: threadRef.environmentId,
-      input: {
-        threadId: threadRef.threadId,
-        terminalId,
-        cwd: location.cwd,
-        ...(location.worktreePath !== null ? { worktreePath: location.worktreePath } : {}),
-        env: projectScriptRuntimeEnv({
-          project: { cwd: project.workspaceRoot },
-          worktreePath: location.worktreePath,
-          ...(input.extraEnv ? { extraEnv: input.extraEnv } : {}),
-        }),
-        ...input.size,
-        ...(input.stopOnSettle !== undefined ? { stopOnSettle: input.stopOnSettle } : {}),
-      },
-    });
+    const wake = requestBoatEnvironment(threadRef.environmentId);
+    const terminalId = input.terminalId ?? (wake === null ? allocateTerminalId() : randomUUID());
+    const open = () => {
+      input.place(terminalId);
+      const command = {
+        environmentId: threadRef.environmentId,
+        input: {
+          threadId: threadRef.threadId,
+          terminalId,
+          cwd: location.cwd,
+          ...(location.worktreePath !== null ? { worktreePath: location.worktreePath } : {}),
+          env: projectScriptRuntimeEnv({
+            project: { cwd: project.workspaceRoot },
+            worktreePath: location.worktreePath,
+            ...(input.extraEnv ? { extraEnv: input.extraEnv } : {}),
+          }),
+          ...input.size,
+          ...(input.stopOnSettle !== undefined ? { stopOnSettle: input.stopOnSettle } : {}),
+        },
+      };
+      return retryAfterBoatStop(threadRef.environmentId, () => openTerminalCommand(command));
+    };
+    const result =
+      wake === null
+        ? open()
+        : wake.then(async (ready) => {
+            if (
+              !ready ||
+              !(await waitForBoatScope(threadRef.environmentId, AuthTerminalOperateScope))
+            )
+              return null;
+            return open();
+          });
     return { terminalId, result };
   };
 
@@ -146,6 +172,7 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
 
   return {
     canWrite: useStableCallback(canWrite),
+    canStart: useStableCallback(canStart),
     allocateTerminalId: useStableCallback(allocateTerminalId),
     launchTerminal: useStableCallback(launchTerminal),
     closeTerminalSession: useStableCallback(closeTerminalSession),

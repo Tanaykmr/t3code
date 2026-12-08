@@ -30,6 +30,7 @@ import {
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../state/environments";
+import { requestBoatEnvironment } from "../state/boat";
 import { useThreadSearch } from "../state/queries";
 import { primaryServerProvidersAtom } from "../state/server";
 import { threadEnvironment } from "../state/threads";
@@ -201,6 +202,7 @@ export function useCommandPaletteThreadItems(input: {
   const [shownOrder, setShownOrder] = useState<ShownOrder | null>(null);
   // Reads the query when picked, so the rows need not be rebuilt on every keystroke.
   const runThread = useStableCallback(async (thread: SidebarThreadSummary) => {
+    const wake = requestBoatEnvironment(thread.environmentId);
     // A pick sends its open with the query, always, so the server records
     // it; the thread view then skips its own open. The open thread is no pick.
     const isOpen =
@@ -214,15 +216,21 @@ export function useCommandPaletteThreadItems(input: {
       thread.lastVisitedAt !== undefined &&
       !isOpen
     ) {
-      void visitThread({
-        environmentId: thread.environmentId,
-        input: {
-          threadId: thread.id,
-          visitedAt: thread.updatedAt,
-          opened: true,
-          searchQuery: pickedQuery(threadSearchQuery),
-        },
-      });
+      const recordOpen = () =>
+        visitThread({
+          environmentId: thread.environmentId,
+          input: {
+            threadId: thread.id,
+            visitedAt: thread.updatedAt,
+            opened: true,
+            searchQuery: pickedQuery(threadSearchQuery),
+          },
+        });
+      if (wake === null) void recordOpen();
+      else
+        void wake.then((ready) => {
+          if (ready) void recordOpen();
+        });
     }
     await navigate({
       to: "/$environmentId/$threadId",

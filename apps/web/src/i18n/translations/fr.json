@@ -13229,5 +13229,18 @@
       "v": "v"
     },
     "”"
-  ]
+  ],
+  "5a3bdfafd693bf88": "Réveil de {name}…",
+  "a1b9f9fc2c4af412": "Cette connexion ne permet pas de gérer les machines Boat.",
+  "8ed376876e867a8f": "Impossible de réveiller {name}",
+  "2cf4e031b51b1a10": "La machine ne s’est pas connectée à temps.",
+  "f6a16a8bffe06d0a": "La machine n’est plus disponible.",
+  "333f139f06f2b648": "Désactivé",
+  "874249a1962865f1": "{minutes} min",
+  "f6400b3599353e62": "Délai d’inactivité",
+  "90cc3988b43a501d": "Délai d’inactivité de {name}",
+  "e84ff7f522b040ec": "Le délai d’inactivité arrête une machine inutilisée plus tôt. Il ne modifie pas la durée maximale de fonctionnement.",
+  "d6292bb5e9eb3ae3": "Arrêt pour inactivité désactivé",
+  "d3a277baaab98e0b": "S’arrête après {minutes} min d’inactivité",
+  "5b84f1f196bf407b": "Dernière activité : {time}"
 }

@@ -13238,5 +13238,18 @@
       "v": "v"
     },
     "”"
-  ]
+  ],
+  "5a3bdfafd693bf88": "Waking {name}…",
+  "a1b9f9fc2c4af412": "This connection cannot manage Boat machines.",
+  "8ed376876e867a8f": "Could not wake {name}",
+  "2cf4e031b51b1a10": "The machine did not come online in time.",
+  "f6a16a8bffe06d0a": "The machine is no longer available.",
+  "333f139f06f2b648": "Off",
+  "874249a1962865f1": "{minutes} min",
+  "f6400b3599353e62": "Idle timeout",
+  "90cc3988b43a501d": "Idle timeout for {name}",
+  "e84ff7f522b040ec": "The idle timeout stops an unused machine early. It does not change the maximum runtime.",
+  "d6292bb5e9eb3ae3": "Idle stop is off",
+  "d3a277baaab98e0b": "Stops when idle after {minutes} min",
+  "5b84f1f196bf407b": "Last activity: {time}"
 }

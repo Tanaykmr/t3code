@@ -8,7 +8,7 @@ export const BOAT_GUEST_RELEASE: {
   readonly url: string;
   readonly sha256: string;
 } | null = {
-  version: "0.1.12-talos.1",
-  url: "https://github.com/Tanaykmr/t3code/releases/download/talos-guest-v0.1.12-talos.1/t3-0.1.12-talos.1-linux-x64.tar.gz",
-  sha256: "dc11483020dc2f7e3aa66e7e43974b4ea7e1774c6358322a945fb84c3461a197",
+  version: "0.1.12-talos.2",
+  url: "https://github.com/Tanaykmr/t3code/releases/download/talos-guest-v0.1.12-talos.2/t3-0.1.12-talos.2-linux-x64.tar.gz",
+  sha256: "7f4e27e382dd059506b90de0d1f3773cc3b1f912abdf2a036d1a43a8ee6e9ac6",
 };
