@@ -268,7 +268,9 @@ export function makeFakeBoat(options: FakeBoatOptions = {}) {
         if (activity === null || activity === undefined) return null;
         if (fence === undefined) return { ...activity, reserved: false };
         if ("release" in fence) {
-          if (entry.idleReservation === fence.release) delete entry.idleReservation;
+          if (entry.idleReservation !== undefined && entry.idleReservation !== fence.release)
+            return null;
+          delete entry.idleReservation;
           return { ...activity, reserved: false };
         }
         if (entry.idleReservation === fence.reserve) return { ...activity, reserved: true };

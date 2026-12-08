@@ -719,18 +719,26 @@ export const make = Effect.gen(function* () {
     fallback = Option.none<BoatKey>(),
     resumedBy?: BoatRequestId,
   ) {
-    const [priorStop] = yield* sql<Pick<OperationRow, "request_id">>`
+    const priorStops = yield* sql<Pick<OperationRow, "request_id">>`
       SELECT request_id FROM boat_operations
       WHERE managed_id = ${server.managed_id} AND kind = 'stop'
-        AND payload_json = ${IDLE_STOP_PAYLOAD} AND stage = 'completed'
+        AND payload_json = ${IDLE_STOP_PAYLOAD} AND stage IN ('completed', 'failed')
         AND provider_operation_id IS NOT NULL
-      ORDER BY rowid DESC LIMIT 1
+      ORDER BY rowid DESC
     `;
-    // A warm resume can retain /run. Clear only the settled stop's own reservation.
-    const release = priorStop === undefined ? resumedBy : BoatRequestId.make(priorStop.request_id);
-    if (release === undefined) return true;
-    const result = yield* guestActivity(key, sandboxId, fallback, { release });
-    return priorStop === undefined || result !== null;
+    // A warm resume can retain /run. A newer settled stop may have been refused by an older
+    // reservation, so try each possible owner. The guest rejects releases from other IDs.
+    for (const stop of priorStops) {
+      const result = yield* guestActivity(key, sandboxId, fallback, {
+        release: BoatRequestId.make(stop.request_id),
+      });
+      if (result !== null) return true;
+    }
+    if (priorStops.length > 0) return false;
+    if (resumedBy !== undefined) {
+      yield* guestActivity(key, sandboxId, fallback, { release: resumedBy });
+    }
+    return true;
   });
 
   const bootstrapGuest = Effect.fn("BoatService.bootstrapGuest")(function* (

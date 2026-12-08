@@ -343,6 +343,69 @@ describe("BoatService", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("clears a failed idle-stop reservation after a manual stop and warm resume", () => {
+    let failReadAfterStop = true;
+    let failNextRead = false;
+    const { layer, fake } = setup({ warmResume: true }, (api) => ({
+      ...api,
+      stop: (key, sandboxId) =>
+        api.stop(key, sandboxId).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (!failReadAfterStop) return;
+              failReadAfterStop = false;
+              failNextRead = true;
+            }),
+          ),
+        ),
+      get: (key, sandboxId) =>
+        Effect.suspend(() => {
+          if (!failNextRead) return api.get(key, sandboxId);
+          failNextRead = false;
+          return Effect.fail(new BoatApiError({ category: "rejected" }));
+        }),
+    }));
+    return Effect.gen(function* () {
+      const boat = yield* BoatService.BoatService;
+      yield* configure;
+      const { managedId } = yield* createSmall;
+      yield* settle;
+      const sandboxId = (yield* server(managedId))!.sandboxId!;
+      fake.setActivity(sandboxId, { busy: false, idleForMs: 15 * 60_000 });
+      yield* settle;
+      yield* settle;
+      const reservation = fake.sandboxes.get(sandboxId)?.idleReservation;
+      expect(reservation).toBeDefined();
+      expect(yield* server(managedId)).toMatchObject({
+        lifecycle: "failed",
+        operation: { kind: "stop", stage: "failed", requestId: reservation },
+      });
+
+      const manualStop = requestId();
+      yield* boat.stop({ requestId: manualStop, managedId });
+      yield* settle;
+      expect(yield* server(managedId)).toMatchObject({
+        lifecycle: "stopped",
+        operation: { kind: "stop", stage: "completed", requestId: manualStop },
+      });
+      expect(fake.sandboxes.get(sandboxId)?.idleReservation).toBe(reservation);
+
+      // A subsequent idle attempt can settle without getting the older stop's reservation.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO boat_operations
+          (request_id, managed_id, kind, payload_json, stage, provider_operation_id, created_at, updated_at)
+        SELECT ${requestId()}, managed_id, 'stop', 'idle-stop', 'completed', 'idle-fencing',
+          created_at, updated_at FROM boat_operations WHERE request_id = ${manualStop}
+      `;
+      fake.setActivity(sandboxId, { busy: false, idleForMs: 0 });
+      yield* boat.wake({ requestId: requestId(), managedId });
+      yield* settle;
+      expect((yield* server(managedId))?.lifecycle).toBe("running");
+      expect(fake.sandboxes.get(sandboxId)?.idleReservation).toBeUndefined();
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("leaves Boat's hard deadline in force even with idle stop off and a busy guest", () => {
     const { layer, fake } = setup();
     return Effect.gen(function* () {
