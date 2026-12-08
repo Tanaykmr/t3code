@@ -3277,39 +3277,42 @@ export default function ChatView(props: ChatViewProps) {
   });
 
   const launchDraftThread = async (): Promise<ScopedThreadRef | null> => {
-    if (!draftId || !draftThread || !isLocalDraftThread || !activeThread || !activeProject) {
-      return null;
-    }
-    const threadRef = scopeThreadRef(draftThread.environmentId, draftThread.threadId);
-    markPromotedDraftThreadByRef(threadRef);
-    const result = await createThread({
-      environmentId: threadRef.environmentId,
-      input: {
-        threadId: threadRef.threadId,
-        projectId: activeProject.id,
-        // oxlint-disable-next-line t3code/no-untranslated-copy -- stored on the server as the thread title, which its first message replaces
-        title: "New thread",
-        modelSelection:
-          composerRef.current?.getSendContext().selectedModelSelection ??
-          activeThread.modelSelection,
-        runtimeMode,
-        interactionMode: DEFAULT_INTERACTION_MODE,
-        branch: activeThreadBranch,
-        worktreePath: activeThread.worktreePath,
-      },
-    });
-    if (result._tag === "Failure") {
-      const error = squashAtomCommandFailure(result);
-      restoreFailedDraftThread(
-        draftId,
-        draftThread,
-        wasBootstrapThreadDeleted(error) ? newThreadId() : threadRef.threadId,
-      );
-      throw error;
+    if (!draftId || !draftThread || !activeThread || !activeProject) return null;
+    const threadRef =
+      draftThread.promotedTo ?? scopeThreadRef(draftThread.environmentId, draftThread.threadId);
+    // A promoted draft with no send in flight is an earlier start whose shell was slow.
+    if (!draftThread.promotedTo) {
+      if (!isLocalDraftThread) return null;
+      markPromotedDraftThreadByRef(threadRef);
+      const result = await createThread({
+        environmentId: threadRef.environmentId,
+        input: {
+          threadId: threadRef.threadId,
+          projectId: activeProject.id,
+          // oxlint-disable-next-line t3code/no-untranslated-copy -- stored on the server as the thread title, which its first message replaces
+          title: "New thread",
+          modelSelection:
+            composerRef.current?.getSendContext().selectedModelSelection ??
+            activeThread.modelSelection,
+          runtimeMode,
+          interactionMode: DEFAULT_INTERACTION_MODE,
+          branch: activeThreadBranch,
+          worktreePath: activeThread.worktreePath,
+        },
+      });
+      if (result._tag === "Failure") {
+        const error = squashAtomCommandFailure(result);
+        restoreFailedDraftThread(
+          draftId,
+          draftThread,
+          wasBootstrapThreadDeleted(error) ? newThreadId() : threadRef.threadId,
+        );
+        throw error;
+      }
     }
     // Workspace choices a draft keeps until its first send become this thread's pending
     // overrides, which apply only once its shell is here and survive the handoff to its route.
-    // Without the shell the draft stays, still holding them, and a retry waits for the thread.
+    // Without the shell the draft stays, still holding them, and a retry resumes here.
     if (!(await waitForThreadShell(threadRef, 30_000))) throw threadStillStartingError();
     if (draftThread.envMode === "worktree" && activeThread.worktreePath === null) {
       setPendingServerThreadEnvModeEntry({ threadId: threadRef.threadId, mode: "worktree" });
@@ -3331,9 +3334,10 @@ export default function ChatView(props: ChatViewProps) {
     return threadRef;
   };
   // A first send would create the same reserved thread, so starting it takes the send lock.
+  // While a send holds it, the board leaves the handoff to that send and waits for its thread.
   const { sendInFlight: draftSendInFlightRef } = draftSendState(routeThreadKey);
   const startDraftThread = (): Promise<ScopedThreadRef | null> => {
-    if (draftSendInFlightRef.current) return Promise.reject(threadStillStartingError());
+    if (draftSendInFlightRef.current) return Promise.resolve(null);
     draftSendInFlightRef.current = true;
     return launchDraftThread().finally(() => {
       draftSendInFlightRef.current = false;

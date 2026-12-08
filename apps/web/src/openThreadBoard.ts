@@ -61,15 +61,17 @@ export function registerDraftThreadStarter(
  * and hands its composer over, as a first send would.
  */
 export async function openDraftThreadBoard(draftId: DraftId): Promise<void> {
-  const promotedTo = useComposerDraftStore.getState().getDraftSession(draftId)?.promotedTo;
-  if (promotedTo) {
-    // A first send, or an earlier start, is still creating the thread the board needs.
-    if (!(await waitForThreadShell(promotedTo, 30_000))) throw threadStillStartingError();
-    openThreadBoard(promotedTo);
-    return;
-  }
-  const threadRef = await draftThreadStarters.get(draftId)?.();
+  const threadRef =
+    (await draftThreadStarters.get(draftId)?.()) ?? (await promotedDraftThread(draftId));
   if (threadRef) openThreadBoard(threadRef);
+}
+
+/** A first send still creating the draft's thread hands the draft over itself; wait for it. */
+async function promotedDraftThread(draftId: DraftId): Promise<ScopedThreadRef | null> {
+  const promotedTo = useComposerDraftStore.getState().getDraftSession(draftId)?.promotedTo;
+  if (!promotedTo) return null;
+  if (!(await waitForThreadShell(promotedTo, 30_000))) throw threadStillStartingError();
+  return promotedTo;
 }
 
 export function useAgentBoardReveal(
