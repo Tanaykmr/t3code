@@ -13425,5 +13425,10 @@
   "e84ff7f522b040ec": "Le délai d’inactivité arrête une machine inutilisée plus tôt. Il ne modifie pas la durée maximale de fonctionnement.",
   "d6292bb5e9eb3ae3": "Arrêt pour inactivité désactivé",
   "d3a277baaab98e0b": "S’arrête après {minutes} min d’inactivité",
-  "5b84f1f196bf407b": "Dernière activité : {time}"
+  "5b84f1f196bf407b": "Dernière activité : {time}",
+  "a0d54d420f4dbbfb": "Nouvelle machine Boat…",
+  "b99bae1587a83271": "Nouvelle machine Boat",
+  "cc6bbdb04e0b2428": "Réveil en cours…",
+  "6fa62850e7842442": "Dernier état connu",
+  "68591ec4329beddf": "Une fois {product} connecté à la machine, ajoutez ce projet pour continuer à travailler sur votre brouillon."
 }

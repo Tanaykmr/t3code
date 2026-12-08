@@ -225,6 +225,7 @@ import { LinkPullRequestDialogHost } from "./pullRequest/LinkPullRequestDialog";
 import { GuestPendingMessages } from "./chat/GuestShareControls";
 import { useDeviceState } from "~/state/device";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
+import { NewBoatMachineDialog, useBoatMachinePicker } from "./BoatMachinePicker";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
@@ -1453,8 +1454,8 @@ export default function ChatView(props: ChatViewProps) {
   // onEnvironmentChange only retargets an unsent draft. envLocked alone does not
   // rule out a started thread: one whose machine is offline never loads its
   // messages, so it would otherwise be offered a machine picker that does nothing.
-  const canChangeEnvironment =
-    hasMultipleEnvironments && !envLocked && draftId !== null && !draftThread?.promotedTo;
+  const canRetargetDraft = !envLocked && draftId !== null && !draftThread?.promotedTo;
+  const canChangeEnvironment = hasMultipleEnvironments && canRetargetDraft;
 
   const loadBalancingSettings = useClientSettings((settings) => ({
     loadBalancingEnabled: settings.loadBalancingEnabled,
@@ -2038,6 +2039,15 @@ export default function ChatView(props: ChatViewProps) {
     projectGroupingSettings,
     sendInFlightRef,
   });
+  const boatPicker = useBoatMachinePicker({
+    draftId: !embedded && canRetargetDraft ? draftId : null,
+    environmentId,
+    project: activeProject,
+    scratch: activeProjectIsScratch,
+    availableEnvironments: logicalProjectEnvironments,
+    onEnvironmentChange: onEnvironmentChangeStable,
+  });
+  const boatPickerAvailable = boatPicker.canCreate || boatPicker.rows.length > 0;
 
   const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
     useComposerFocus(composerRef);
@@ -3030,11 +3040,21 @@ export default function ChatView(props: ChatViewProps) {
         if (!canChangeEnvironment) return false;
         if (event.repeat) return;
         const currentId = readPendingEnvironmentChange()?.environmentId ?? environmentId;
-        const index = logicalProjectEnvironments.findIndex(
-          (env) => env.environmentId === currentId,
+        const choices = logicalProjectEnvironments.filter(
+          (environment) =>
+            !boatPicker.managedIds.has(environment.environmentId) ||
+            boatPicker.rows.some(
+              (row) =>
+                row.server.guestEnvironmentId === environment.environmentId &&
+                boatPicker.canChoose(row),
+            ),
         );
-        const next = logicalProjectEnvironments[(index + 1) % logicalProjectEnvironments.length];
-        if (next) onEnvironmentChangeStable(next.environmentId);
+        const index = choices.findIndex((env) => env.environmentId === currentId);
+        const next = choices[(index + 1) % choices.length];
+        if (next) {
+          boatPicker.clearSelection();
+          onEnvironmentChangeStable(next.environmentId);
+        }
       },
       "thread.steerQueuedMessage": ({ event }) =>
         routeKind !== "draft" && queuedRunsControlRef.current?.steerNext(event.repeat) === true,
@@ -4244,9 +4264,10 @@ export default function ChatView(props: ChatViewProps) {
                                   {...(canCheckoutPullRequestIntoThread
                                     ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
                                     : {})}
-                                  {...(canChangeEnvironment
+                                  {...(canChangeEnvironment || boatPickerAvailable
                                     ? { onEnvironmentChange: onEnvironmentChangeStable }
                                     : {})}
+                                  boatPicker={canRetargetDraft ? boatPicker : undefined}
                                   autoEnvironmentLabel={autoEnvironmentLabel}
                                   onAutoEnvironment={
                                     draftId &&
@@ -4363,9 +4384,10 @@ export default function ChatView(props: ChatViewProps) {
                       ? onAutoEnvironmentStable
                       : undefined
                   }
-                  {...(canChangeEnvironment
+                  {...(canChangeEnvironment || boatPickerAvailable
                     ? { onEnvironmentChange: onEnvironmentChangeStable }
                     : {})}
+                  boatPicker={canRetargetDraft ? boatPicker : undefined}
                   onEnvModeChange={onEnvModeChangeStable}
                   envMode={envMode}
                   {...(canOverrideServerThreadEnvMode
@@ -4499,6 +4521,9 @@ export default function ChatView(props: ChatViewProps) {
         onConfirm={onConfirmRevertStable}
       />
       {embedded ? null : <LinkPullRequestDialogHost />}
+      {boatPicker.dialogOpen ? (
+        <NewBoatMachineDialog picker={boatPicker} scratch={activeProjectIsScratch} />
+      ) : null}
       <ThreadVisitWatermark threadRef={routeThreadRef} />
       <ExpandedImageDialogHost threadKey={routeThreadKey} />
     </div>

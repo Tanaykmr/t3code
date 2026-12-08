@@ -13425,5 +13425,10 @@
   "e84ff7f522b040ec": "Der Leerlauf-Timeout stoppt ungenutzte Maschinen vorzeitig. Die maximale Laufzeit bleibt unverändert.",
   "d6292bb5e9eb3ae3": "Stopp bei Inaktivität ist aus",
   "d3a277baaab98e0b": "Stoppt nach {minutes} Min. Inaktivität",
-  "5b84f1f196bf407b": "Letzte Aktivität: {time}"
+  "5b84f1f196bf407b": "Letzte Aktivität: {time}",
+  "a0d54d420f4dbbfb": "Neue Boat-Maschine…",
+  "b99bae1587a83271": "Neue Boat-Maschine",
+  "cc6bbdb04e0b2428": "Wird aufgeweckt…",
+  "6fa62850e7842442": "Letzter bekannter Status",
+  "68591ec4329beddf": "Sobald {product} mit der Maschine verbunden ist, füge dieses Projekt hinzu, um am Entwurf weiterzuarbeiten."
 }

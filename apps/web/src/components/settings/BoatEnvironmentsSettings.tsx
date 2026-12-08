@@ -21,6 +21,7 @@ import {
   AuthEnvironmentMaintainScope,
   type BoatMachineSize,
   BoatRequestId,
+  type BoatOperationReceipt,
   type BoatServer,
   type BoatSnapshot,
   type EnvironmentId,
@@ -650,7 +651,11 @@ export function BoatEnvironmentsSettings({
 const BOAT_DEFAULT_TTL_SECONDS = BOAT_TTL_CHOICES_SECONDS[0];
 
 /** The Boat mode of Add environment: name, size and stop deadline, created on a controller. */
-export function BoatCreateForm({ onCreated }: { readonly onCreated: () => void }) {
+export function BoatCreateForm({
+  onCreated,
+}: {
+  readonly onCreated: (receipt: BoatOperationReceipt, controllerId: EnvironmentId) => void;
+}) {
   const gt = useGT();
   const { environments } = useEnvironments();
   const { controllers, manageable } = useBoatControllers(environments);
@@ -788,7 +793,7 @@ export function BoatCreateForm({ onCreated }: { readonly onCreated: () => void }
       title: gt("Creating {name}", { name: name.trim() }),
       description: gt("Progress shows under Settings → Environments → Boat machines."),
     });
-    onCreated();
+    onCreated(outcome.receipt, request.environmentId);
   };
   const hours = ttlSeconds / 3600;
   const locked = creating || pending !== undefined;
