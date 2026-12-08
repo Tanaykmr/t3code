@@ -26,6 +26,7 @@ import {
   type ModelSelection,
   type OrchestrationProjectShell,
   type OrchestrationV2Command,
+  type OrchestrationV2ThreadLaunchInput,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
@@ -72,6 +73,7 @@ const descriptor = {
     repositoryIdentity: true,
     sideChats: true,
     freshContext: true,
+    boards: true,
     fileAttachments: { maxUploadBytes: 10_000_000 },
   },
 };
@@ -431,6 +433,7 @@ let terminalMetadataSubscriber: Queue.Queue<TerminalMetadataStreamEvent> | null 
 let shellSubscriber: Queue.Queue<OrchestrationV2ShellStreamItem> | null = null;
 let threads: ReadonlyArray<FakeThread> = [];
 let dispatched: OrchestrationV2Command[] = [];
+let launched: OrchestrationV2ThreadLaunchInput[] = [];
 let acceptCommands = false;
 let projects: ReadonlyArray<OrchestrationProjectShell> = [project];
 let holdCommand: (command: OrchestrationV2Command) => boolean = () => false;
@@ -483,6 +486,27 @@ const handlers: Record<string, (input: never) => unknown> = {
       const reply = Deferred.makeUnsafe<never, OrchestrationV2DispatchCommandError>();
       pendingDispatches.push({ command, reply });
       return Deferred.await(reply);
+    }),
+  // Launches with a first message stay unanswered; an accepted empty launch lists its thread.
+  [ORCHESTRATION_V2_WS_METHODS.launchThread]: (input: OrchestrationV2ThreadLaunchInput) =>
+    Effect.suspend(() => {
+      launched.push(input);
+      if (
+        !acceptCommands ||
+        input.initialMessage !== undefined ||
+        input.threadId === undefined ||
+        shellSubscriber === null
+      )
+        return Effect.never;
+      const thread: FakeThread = { id: input.threadId, title: input.title, runs: [], items: [] };
+      threads = [...threads, thread];
+      sequence += 1;
+      return Queue.offer(shellSubscriber, {
+        kind: "thread.updated",
+        sequence,
+        location: "active",
+        thread: shellOf(thread),
+      }).pipe(Effect.as({ threadId: thread.id, projection: projectionOf(thread), resumed: false }));
     }),
   // Held like any other unanswered call, until `answerAssetUrls`.
   [WS_METHODS.assetsCreateUrl]: () =>
@@ -634,6 +658,7 @@ export function installFakeEnvironment(
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
   dispatched = [];
+  launched = [];
   acceptCommands = options?.acceptCommands === true;
   projects = [
     project,
@@ -672,6 +697,7 @@ export function installFakeEnvironment(
       threads = [];
       baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
       dispatched = [];
+      launched = [];
       acceptCommands = false;
       projects = [project];
       holdCommand = () => false;
@@ -710,6 +736,11 @@ export async function answerAssetUrls(): Promise<void> {
       Deferred.succeed(reply, { relativeUrl: "/api/assets/fake", expiresAt: 4_102_444_800_000 }),
     );
   }
+}
+
+/** Thread launches the app requested, oldest first. */
+export function launchedThreads(): ReadonlyArray<OrchestrationV2ThreadLaunchInput> {
+  return launched;
 }
 
 /** Commands the app dispatched to the environment, oldest first. */

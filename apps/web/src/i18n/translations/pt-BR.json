@@ -1358,6 +1358,7 @@
   "75b6d7c3bc9c72da": "Não foi possível abrir no {editor}",
   "31dc19d033af2774": "Não foi possível abrir o link.",
   "029d8d0201aed231": "Não foi possível abrir as Configurações do Sistema.",
+  "e3297c02a0a86280": "Esta thread ainda está iniciando. Tente novamente em instantes.",
   "9af3083226778d3c": "O Open VSX retornou detalhes de tema malformados.",
   "b42cb65fd27d4d34": "O Open VSX demorou demais para responder.",
   "6521de72c1ad5528": "A pesquisa do Open VSX não está disponível no momento.",

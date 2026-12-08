@@ -498,13 +498,13 @@ export const deleteProject = Effect.fn("EnvironmentCommands.deleteProject")(func
   });
 });
 
+/** Launches a thread with no message, as a first send would, so a Scratch thread gets its folder. */
 export const createThread = Effect.fn("EnvironmentCommands.createThread")(function* (
   input: CreateThreadInput,
 ) {
-  return yield* dispatch({
-    type: "thread.create",
+  const branch = input.branch === null ? {} : { branch: input.branch };
+  return yield* request(ORCHESTRATION_V2_WS_METHODS.launchThread, {
     commandId: yield* allocateCommandId(input),
-    createdBy: "user",
     creationSource: input.creationSource ?? "web",
     threadId: input.threadId,
     projectId: input.projectId,
@@ -512,8 +512,9 @@ export const createThread = Effect.fn("EnvironmentCommands.createThread")(functi
     modelSelection: input.modelSelection,
     runtimeMode: input.runtimeMode,
     interactionMode: input.interactionMode,
-    branch: input.branch,
-    worktreePath: input.worktreePath,
+    workspaceStrategy: input.worktreePath
+      ? { type: "existing_worktree", worktreePath: input.worktreePath, ...branch }
+      : { type: "root", ...branch },
   });
 });
 

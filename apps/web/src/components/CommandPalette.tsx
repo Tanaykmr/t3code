@@ -2,7 +2,7 @@ import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
-import { openThreadBoard } from "../openThreadBoard";
+import { openDraftThreadBoard, openThreadBoard } from "../openThreadBoard";
 import { ThreadContextDragGhost } from "./chat/ThreadContextDragGhost";
 import { threadPullRequestLinkMode } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
@@ -517,7 +517,7 @@ function OpenCommandPaletteDialog(props: {
   const desktopLocalBootstraps = useDesktopLocalBootstraps();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const settingsSearchItems = useCommandPaletteSettingsItems(deferredQuery.trim().length > 0);
-  const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
+  const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread, routeDraftId } =
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
   const projects = useProjects();
@@ -531,8 +531,12 @@ function OpenCommandPaletteDialog(props: {
         : null;
   const openPanelPullRequestUrl = useOpenPanelPullRequestUrl(referenceThreadRef);
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
-  const activeThreadServerConfig = useServerConfigs().get(
+  const serverConfigs = useServerConfigs();
+  const activeThreadServerConfig = serverConfigs.get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
+  );
+  const draftServerConfig = serverConfigs.get(
+    activeDraftThread?.environmentId ?? ("" as EnvironmentId),
   );
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
@@ -1529,8 +1533,12 @@ function OpenCommandPaletteDialog(props: {
     }
   }
 
-  if (activeThread) {
-    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+  // Starting a thread for a board its server cannot keep would leave an empty thread behind.
+  const boardDraftId =
+    !activeThread && draftServerConfig?.environment.capabilities.boards === true
+      ? routeDraftId
+      : null;
+  if (activeThread || boardDraftId !== null) {
     actionItems.push({
       kind: "action",
       value: "action:open-excalidraw",
@@ -1538,7 +1546,11 @@ function OpenCommandPaletteDialog(props: {
       title: gt("Open Excalidraw"),
       icon: <PencilRuler className={ITEM_ICON_CLASS} />,
       run: async () => {
-        openThreadBoard(threadRef);
+        if (activeThread) {
+          openThreadBoard(scopeThreadRef(activeThread.environmentId, activeThread.id));
+        } else if (boardDraftId !== null) {
+          await openDraftThreadBoard(boardDraftId);
+        }
       },
     });
   }

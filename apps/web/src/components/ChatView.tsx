@@ -158,7 +158,12 @@ import {
 } from "../lib/assistantCitationNavigation";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { useStore } from "zustand";
-import { useAgentBoardReveal } from "../openThreadBoard";
+import {
+  registerDraftThreadStarter,
+  threadStillStartingError,
+  useAgentBoardReveal,
+} from "../openThreadBoard";
+import { wasBootstrapThreadDeleted } from "@t3tools/client-runtime/errors";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -229,7 +234,7 @@ import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
 import { projectScriptIdFromCommand } from "~/projectScripts";
-import { newMessageId } from "~/lib/utils";
+import { newMessageId, newThreadId } from "~/lib/utils";
 import {
   isInSideChatPane,
   resolveThreadOpenRoute,
@@ -269,6 +274,10 @@ import {
   type ComposerImageAttachment,
   type DraftThreadEnvMode,
   composerTargetKey,
+  checkoutPullRequestUrlToLink,
+  finalizePromotedDraftThreadByRef,
+  markPromotedDraftThreadByRef,
+  restoreFailedDraftThread,
   useComposerDraftStore,
   DraftId,
 } from "../composerDraftStore";
@@ -307,6 +316,7 @@ import {
   useThreadHistory,
   useQuietThreadShell,
   useThreadCheckpointSummaries,
+  waitForThreadShell,
 } from "../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
@@ -536,6 +546,7 @@ export default function ChatView(props: ChatViewProps) {
   const interruptThreadTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
   });
+  const createThread = useAtomCommand(threadEnvironment.create, { reportFailure: false });
   const loadEarlierThreadHistory = useAtomCommand(threadEnvironment.loadEarlierHistory, {
     label: "load earlier thread history",
     reportFailure: false,
@@ -804,6 +815,10 @@ export default function ChatView(props: ChatViewProps) {
     pendingServerThreadStartFromOriginByThreadId,
     setPendingServerThreadStartFromOriginByThreadId,
   ] = useState<Record<string, boolean>>({});
+  const [
+    pendingServerThreadWorktreeRepositoriesByThreadId,
+    setPendingServerThreadWorktreeRepositoriesByThreadId,
+  ] = useState<Record<string, ReadonlyArray<string>>>({});
   const legendListRef = useRef<LegendListRef | null>(null);
   const conversationArea = workspaceAreaProps("conversation", 1, gt("Conversation"));
   const [composerOverlayElement, setComposerOverlayElement] = useState<HTMLDivElement | null>(null);
@@ -2458,12 +2473,15 @@ export default function ChatView(props: ChatViewProps) {
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
-  // Only a new thread's draft holds a choice; anything else leaves it to the server's default.
+  // Only a new thread's draft, or the empty thread it started, holds a choice; anything else
+  // leaves it to the server's default.
   const worktreeRepositories = resolveWorktreeRepositorySelection({
     choices: worktreeRepositoryChoices.choices,
     chosen: isLocalDraftThread
       ? (draftThread?.worktreeRepositories ?? rememberedWorktreeRepositories)
-      : undefined,
+      : canOverrideServerThreadEnvMode
+        ? pendingServerThreadWorktreeRepositoriesByThreadId[activeThread?.id ?? ""]
+        : undefined,
   }).strategyRepositories;
   const localCheckoutBranchMismatch = isServerThread
     ? resolveLocalCheckoutBranchMismatch({
@@ -3257,6 +3275,80 @@ export default function ChatView(props: ChatViewProps) {
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
   });
+
+  const launchDraftThread = async (): Promise<ScopedThreadRef | null> => {
+    if (!draftId || !draftThread || !activeThread || !activeProject) return null;
+    const threadRef =
+      draftThread.promotedTo ?? scopeThreadRef(draftThread.environmentId, draftThread.threadId);
+    // A promoted draft with no send in flight is an earlier start whose shell was slow.
+    if (!draftThread.promotedTo) {
+      if (!isLocalDraftThread) return null;
+      markPromotedDraftThreadByRef(threadRef);
+      const result = await createThread({
+        environmentId: threadRef.environmentId,
+        input: {
+          threadId: threadRef.threadId,
+          projectId: activeProject.id,
+          // oxlint-disable-next-line t3code/no-untranslated-copy -- stored on the server as the thread title, which its first message replaces
+          title: "New thread",
+          modelSelection:
+            composerRef.current?.getSendContext().selectedModelSelection ??
+            activeThread.modelSelection,
+          runtimeMode,
+          interactionMode: DEFAULT_INTERACTION_MODE,
+          branch: activeThreadBranch,
+          worktreePath: activeThread.worktreePath,
+        },
+      });
+      if (result._tag === "Failure") {
+        const error = squashAtomCommandFailure(result);
+        restoreFailedDraftThread(
+          draftId,
+          draftThread,
+          wasBootstrapThreadDeleted(error) ? newThreadId() : threadRef.threadId,
+        );
+        throw error;
+      }
+    }
+    // Workspace choices a draft keeps until its first send become this thread's pending
+    // overrides, which apply only once its shell is here and survive the handoff to its route.
+    // Without the shell the draft stays, still holding them, and a retry resumes here.
+    if (!(await waitForThreadShell(threadRef, 30_000))) throw threadStillStartingError();
+    if (draftThread.envMode === "worktree" && activeThread.worktreePath === null) {
+      setPendingServerThreadEnvModeEntry({ threadId: threadRef.threadId, mode: "worktree" });
+    }
+    setPendingServerThreadStartFromOriginByThreadId((current) => ({
+      ...current,
+      [threadRef.threadId]: draftThread.startFromOrigin,
+    }));
+    const chosenRepositories = draftThread.worktreeRepositories ?? rememberedWorktreeRepositories;
+    if (chosenRepositories !== undefined) {
+      setPendingServerThreadWorktreeRepositoriesByThreadId((current) => ({
+        ...current,
+        [threadRef.threadId]: chosenRepositories,
+      }));
+    }
+    const checkoutPullRequestUrl = checkoutPullRequestUrlToLink(draftThread);
+    if (checkoutPullRequestUrl) linkCheckoutPullRequest(threadRef, checkoutPullRequestUrl);
+    finalizePromotedDraftThreadByRef(threadRef);
+    return threadRef;
+  };
+  // A first send would create the same reserved thread, so starting it takes the send lock.
+  // While a send holds it, the board leaves the handoff to that send and waits for its thread.
+  const { sendInFlight: draftSendInFlightRef } = draftSendState(routeThreadKey);
+  const startDraftThread = (): Promise<ScopedThreadRef | null> => {
+    if (draftSendInFlightRef.current) return Promise.resolve(null);
+    draftSendInFlightRef.current = true;
+    return launchDraftThread().finally(() => {
+      draftSendInFlightRef.current = false;
+    });
+  };
+  const startDraftThreadStable = useStableCallback(startDraftThread);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this draft's thread starter in the module-level registry the command palette calls
+  useEffect(
+    () => (draftId ? registerDraftThreadStarter(draftId, startDraftThreadStable) : undefined),
+    [draftId, startDraftThreadStable],
+  );
 
   const onWorktreeSetupWorkLocally = () => {
     if (!worktreeSetup || worktreeSetup.phase !== "running" || !draftId) {

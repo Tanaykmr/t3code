@@ -6,11 +6,15 @@ import {
   type RunId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { msg } from "gt-react";
 import { useEffect, useEffectEvent } from "react";
 
+import { type DraftId, useComposerDraftStore } from "./composerDraftStore";
+import { m } from "./i18n/messages";
 import { useRightPanelStore } from "./rightPanelStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { boardEnvironment } from "./state/board";
+import { waitForThreadShell } from "./state/entities";
 import { readEnvironmentScope } from "./state/session";
 
 const agentOpenedBoards = new Map<string, RunId>();
@@ -31,6 +35,43 @@ export function openThreadBoard(threadRef: ScopedThreadRef): void {
     { environmentId: threadRef.environmentId, input: { threadId: threadRef.threadId } },
     { reportFailure: false },
   );
+}
+
+export function threadStillStartingError(): Error {
+  return new Error(m(msg("This thread is still starting. Try again in a moment.")));
+}
+
+type DraftThreadStarter = () => Promise<ScopedThreadRef | null>;
+
+const draftThreadStarters = new Map<DraftId, DraftThreadStarter>();
+
+/** The chat view showing a draft starts its thread with the settings its composer holds. */
+export function registerDraftThreadStarter(
+  draftId: DraftId,
+  start: DraftThreadStarter,
+): () => void {
+  draftThreadStarters.set(draftId, start);
+  return () => {
+    if (draftThreadStarters.get(draftId) === start) draftThreadStarters.delete(draftId);
+  };
+}
+
+/**
+ * A board belongs to a thread, so a draft starts its thread first under the draft's reserved id
+ * and hands its composer over, as a first send would.
+ */
+export async function openDraftThreadBoard(draftId: DraftId): Promise<void> {
+  const threadRef =
+    (await draftThreadStarters.get(draftId)?.()) ?? (await promotedDraftThread(draftId));
+  if (threadRef) openThreadBoard(threadRef);
+}
+
+/** A first send still creating the draft's thread hands the draft over itself; wait for it. */
+async function promotedDraftThread(draftId: DraftId): Promise<ScopedThreadRef | null> {
+  const promotedTo = useComposerDraftStore.getState().getDraftSession(draftId)?.promotedTo;
+  if (!promotedTo) return null;
+  if (!(await waitForThreadShell(promotedTo, 30_000))) throw threadStillStartingError();
+  return promotedTo;
 }
 
 export function useAgentBoardReveal(

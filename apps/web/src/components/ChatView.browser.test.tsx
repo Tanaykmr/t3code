@@ -5,7 +5,11 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  scopeProjectRef,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
 import {
   BotId,
   BotMessageId,
@@ -36,6 +40,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
+import { openCommandPalette } from "~/commandPaletteBus";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
@@ -66,6 +71,7 @@ import {
   answerRpc,
   assistantItem,
   dispatchedCommands,
+  launchedThreads,
   emitThreadEvent,
   hasPendingAssetUrl,
   installFakeEnvironment as installFakeEnvironmentFixture,
@@ -462,6 +468,95 @@ it("a new draft does not load its reserved thread before the server lists it", a
     .filter((url) => url.includes(`/api/orchestration/threads/${threadId}/`));
   // A 404 here marks the thread deleted, and the view never loads it once the send creates it.
   expect(threadRequests).toEqual([]);
+});
+
+it("Open Excalidraw on a new draft starts its thread and opens that thread's board", async () => {
+  using _environment = installFakeEnvironment([], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const boardCreates: Array<{ readonly threadId: ThreadId }> = [];
+  using _boardCreate = answerRpc(WS_METHODS.boardCreate, (input: { threadId: ThreadId }) => {
+    boardCreates.push(input);
+    return Effect.never;
+  });
+  const draftId = DraftId.make("draft-board");
+  const threadId = ThreadId.make("thread-board");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, { threadId });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  // The thread needs the project, which arrives with the shell snapshot.
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+  await userEvent.click(editor);
+  await insertText("Build what I draw");
+
+  openCommandPalette({ query: "Excalidraw" });
+  await userEvent.click(page.getByRole("option", { name: "Open Excalidraw" }));
+
+  await vi.waitFor(() =>
+    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${threadId}`),
+  );
+  expect(launchedThreads()).toEqual([
+    expect.objectContaining({
+      threadId,
+      projectId: PROJECT_ID,
+      workspaceStrategy: expect.objectContaining({ type: "root" }),
+    }),
+  ]);
+  expect(launchedThreads()[0]?.initialMessage).toBeUndefined();
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, threadId);
+  expect(useRightPanelStore.getState().byThreadKey[scopedThreadKey(threadRef)]).toMatchObject({
+    isOpen: true,
+    activeSurfaceId: "excalidraw",
+  });
+  await vi.waitFor(() => expect(boardCreates).toEqual([{ threadId }]));
+  expect(useComposerDraftStore.getState().getDraftSession(draftId)).toBeNull();
+  await expect.element(editor).toHaveTextContent("Build what I draw");
+});
+
+it("a first send while Open Excalidraw starts the draft's thread does not create it again", async () => {
+  using _environment = installFakeEnvironment([], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  using launch = holdRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, Effect.interrupt);
+  const draftId = DraftId.make("draft-board-send");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
+      threadId: ThreadId.make("thread-board-send"),
+    });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+  await userEvent.click(editor);
+  await insertText("Build what I draw");
+
+  openCommandPalette({ query: "Excalidraw" });
+  await userEvent.click(page.getByRole("option", { name: "Open Excalidraw" }));
+  await vi.waitFor(() => expect(launch.calls).toHaveLength(1));
+  await userEvent.click(editor);
+  await userEvent.keyboard("{Enter}");
+
+  await expect.element(page.getByText("Still sending your previous message.")).toBeVisible();
+  expect(launch.calls).toHaveLength(1);
+  await expect.element(editor).toHaveTextContent("Build what I draw");
 });
 
 it("a failed image-only first send of a new thread keeps the new draft", async () => {
