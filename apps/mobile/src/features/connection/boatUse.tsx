@@ -1,6 +1,7 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { createBoatWakeCoordinator } from "@t3tools/client-runtime/boat";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import {
   AuthEnvironmentMaintainScope,
   BoatRequestId,
@@ -18,7 +19,7 @@ import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
-import { readEnvironmentScope } from "../../state/session";
+import { environmentSession, sessionHasScope } from "../../state/session";
 import { m } from "../../i18n/messages";
 import { boatSendIntents } from "./boatSendIntents";
 
@@ -54,7 +55,7 @@ const boatInventoryAtom = Atom.make((get) => {
             {
               controllerId,
               server,
-              controllerConnected: phase === "connected",
+              controllerReady: phase === "connected" && result._tag === "Success",
               connected: environments.get(environmentId)?.connection.phase === "connected",
             },
           ] as const,
@@ -183,22 +184,31 @@ export function beginBoatUse(
 function wakeBoatGuest(environmentId: EnvironmentId, options?: BoatUseOptions): Promise<boolean> {
   const guest = appAtomRegistry.get(boatInventoryAtom).guests.get(environmentId);
   const environment = appAtomRegistry.get(environmentPresentations.presentationAtom(environmentId));
+  const wakeState = Atom.make((get) => {
+    const current = get(boatInventoryAtom).guests.get(environmentId);
+    if (!current) return { lifecycle: "failed" as const, connected: false, canWake: false };
+    const state = {
+      lifecycle: current.server.lifecycle,
+      operation: current.server.operation,
+      connected: current.connected,
+      canWake: false,
+    };
+    if (state.lifecycle !== "stopped") return state;
+    if (!current.controllerReady) return null;
+    const session = get(environmentSession.sessionStateAtom(current.controllerId));
+    if (session.waiting) return null;
+    if (sessionHasScope(session, AuthEnvironmentMaintainScope)) {
+      return { ...state, canWake: true };
+    }
+    return sessionDeniesScope(session, AuthEnvironmentMaintainScope) ? state : null;
+  });
   return wakeCoordinator
     .ensure({
       key: environmentId,
       afterFence: options?.afterFence ?? false,
-      read: () => {
-        if (!isAppActive()) return null;
-        const current = appAtomRegistry.get(boatInventoryAtom).guests.get(environmentId);
-        if (!current) return { lifecycle: "failed", connected: false };
-        return {
-          lifecycle: current.server.lifecycle,
-          operation: current.server.operation,
-          connected: current.connected,
-        };
-      },
+      read: () => (isAppActive() ? appAtomRegistry.get(wakeState) : null),
       subscribe: (onChange) => {
-        const releaseGuest = appAtomRegistry.subscribe(boatInventoryAtom, onChange);
+        const releaseGuest = appAtomRegistry.subscribe(wakeState, onChange);
         const releaseApp = subscribeAppState(onChange);
         return () => {
           releaseApp();
@@ -206,12 +216,10 @@ function wakeBoatGuest(environmentId: EnvironmentId, options?: BoatUseOptions): 
         };
       },
       wake: async () => {
-        if (options?.canWake?.() === false) throw new Error("Boat wake intent expired");
+        if (!isAppActive() || options?.canWake?.() === false)
+          throw new Error("Boat wake intent expired");
         const current = appAtomRegistry.get(boatInventoryAtom).guests.get(environmentId);
-        if (
-          !current?.controllerConnected ||
-          !readEnvironmentScope(current.controllerId, AuthEnvironmentMaintainScope)
-        ) {
+        if (!current || !appAtomRegistry.get(wakeState)?.canWake) {
           throw new Error("Boat controller is unavailable");
         }
         const result = await runAtomCommand(

@@ -1,4 +1,13 @@
-import { BoatManagedId, type BoatServer, EnvironmentId, MessageId } from "@t3tools/contracts";
+import {
+  AuthEnvironmentMaintainScope,
+  type AuthEnvironmentScope,
+  type AuthSessionState,
+  BoatManagedId,
+  type BoatServer,
+  EnvironmentId,
+  MessageId,
+  sessionGrantsScope,
+} from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
@@ -18,7 +27,13 @@ vi.mock("../../lib/appState", () => ({
 }));
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => "00000000-0000-4000-8000-000000000018" }));
 vi.mock("../../components/ui/Dialog", () => ({ alert }));
-vi.mock("../../state/session", () => ({ readEnvironmentScope: () => true }));
+vi.mock("../../state/session", () => ({
+  environmentSession: { sessionStateAtom: () => session },
+  sessionHasScope: (
+    result: AsyncResult.AsyncResult<AuthSessionState>,
+    scope: AuthEnvironmentScope,
+  ) => result._tag === "Success" && sessionGrantsScope(result.value, scope),
+}));
 vi.mock("../../state/atom-registry", () => ({
   get appAtomRegistry() {
     return registry;
@@ -49,6 +64,7 @@ const native = EnvironmentId.make("native");
 const managedId = BoatManagedId.make("boat_machine");
 const registry = AtomRegistry.make();
 const presentations = Atom.make(buildPresentations(false));
+const session = Atom.make<AsyncResult.AsyncResult<AuthSessionState>>(AsyncResult.initial());
 const snapshot = Atom.make<
   AsyncResult.AsyncResult<{
     servers: Array<
@@ -60,7 +76,12 @@ const snapshot = Atom.make<
   }>
 >(buildSnapshot("stopped"));
 
-function buildPresentations(guestConnected: boolean, controllerPaired = true, configCached = true) {
+function buildPresentations(
+  guestConnected: boolean,
+  controllerPaired = true,
+  configCached = true,
+  controllerPhase = configCached ? "connected" : "connecting",
+) {
   const entry = { enabled: true, target: { label: "Scratch" } };
   const environments = new Map<
     EnvironmentId,
@@ -83,7 +104,7 @@ function buildPresentations(guestConnected: boolean, controllerPaired = true, co
   if (controllerPaired) {
     environments.set(controller, {
       entry,
-      connection: { phase: configCached ? "connected" : "connecting" },
+      connection: { phase: controllerPhase },
       serverConfig: configCached ? { boatEnvironments: true } : null,
     });
   }
@@ -109,10 +130,30 @@ function setActive(value: boolean) {
   for (const listener of appStateChanges) listener();
 }
 
+function setPermission(allowed: boolean, waiting = false) {
+  registry.set(
+    session,
+    AsyncResult.success(
+      {
+        authenticated: true,
+        auth: {
+          policy: "loopback-browser",
+          bootstrapMethods: [],
+          sessionMethods: [],
+          sessionCookieName: "session",
+        },
+        permissions: allowed ? [AuthEnvironmentMaintainScope] : [],
+      },
+      { waiting },
+    ),
+  );
+}
+
 beforeEach(() => {
   setActive(true);
   registry.set(presentations, buildPresentations(false));
   registry.set(snapshot, buildSnapshot("stopped"));
+  setPermission(true);
   run.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   alert.mockReset();
 });
@@ -157,6 +198,55 @@ it("returns failure instead of releasing a queued action when the machine fails"
   const request = beginBoatUse(guest)!;
   registry.set(snapshot, buildSnapshot("failed"));
   expect(await request).toBe(false);
+  expect(alert).toHaveBeenCalledWith("Could not wake Scratch", expect.any(String));
+  expect(appStateChanges.size).toBe(0);
+});
+
+it("keeps a cached stopped guest's wake queued until the controller and permission are ready", async () => {
+  registry.set(presentations, buildPresentations(false, true, true, "reconnecting"));
+  const sent = Promise.withResolvers<void>();
+  run.mockImplementationOnce(() => {
+    sent.resolve();
+    return Promise.resolve(AsyncResult.success(undefined));
+  });
+  const continuation = vi.fn();
+  const request = beginBoatUse(guest)!;
+  void request.then(continuation);
+  await Promise.resolve();
+  expect(run).not.toHaveBeenCalled();
+
+  setPermission(true, true);
+  registry.set(presentations, buildPresentations(false));
+  await Promise.resolve();
+  expect(run).not.toHaveBeenCalled();
+  expect(continuation).not.toHaveBeenCalled();
+
+  setPermission(true);
+  await expect(Promise.race([sent.promise.then(() => true), request])).resolves.toBe(true);
+  expect(run).toHaveBeenCalledExactlyOnceWith(
+    registry,
+    "wake",
+    {
+      environmentId: controller,
+      input: { managedId, requestId: "00000000-0000-4000-8000-000000000018" },
+    },
+    { reportFailure: false },
+  );
+  registry.set(snapshot, buildSnapshot("running"));
+  registry.set(presentations, buildPresentations(true));
+  expect(await request).toBe(true);
+  expect(appStateChanges.size).toBe(0);
+});
+
+it("does not send a queued wake if the controller denies maintenance permission", async () => {
+  registry.set(session, AsyncResult.initial());
+  const request = beginBoatUse(guest)!;
+  await Promise.resolve();
+  expect(run).not.toHaveBeenCalled();
+
+  setPermission(false);
+  expect(await request).toBe(false);
+  expect(run).not.toHaveBeenCalled();
   expect(alert).toHaveBeenCalledWith("Could not wake Scratch", expect.any(String));
   expect(appStateChanges.size).toBe(0);
 });
