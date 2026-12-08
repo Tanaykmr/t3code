@@ -158,7 +158,11 @@ import {
 } from "../lib/assistantCitationNavigation";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { useStore } from "zustand";
-import { registerDraftThreadStarter, useAgentBoardReveal } from "../openThreadBoard";
+import {
+  registerDraftThreadStarter,
+  threadStillStartingError,
+  useAgentBoardReveal,
+} from "../openThreadBoard";
 import { wasBootstrapThreadDeleted } from "@t3tools/client-runtime/errors";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
@@ -3272,7 +3276,7 @@ export default function ChatView(props: ChatViewProps) {
     linkCheckoutPullRequest,
   });
 
-  const startDraftThread = async (): Promise<ScopedThreadRef | null> => {
+  const launchDraftThread = async (): Promise<ScopedThreadRef | null> => {
     if (!draftId || !draftThread || !isLocalDraftThread || !activeThread || !activeProject) {
       return null;
     }
@@ -3324,6 +3328,15 @@ export default function ChatView(props: ChatViewProps) {
     if (checkoutPullRequestUrl) linkCheckoutPullRequest(threadRef, checkoutPullRequestUrl);
     finalizePromotedDraftThreadByRef(threadRef);
     return threadRef;
+  };
+  // A first send would create the same reserved thread, so starting it takes the send lock.
+  const { sendInFlight: draftSendInFlightRef } = draftSendState(routeThreadKey);
+  const startDraftThread = (): Promise<ScopedThreadRef | null> => {
+    if (draftSendInFlightRef.current) return Promise.reject(threadStillStartingError());
+    draftSendInFlightRef.current = true;
+    return launchDraftThread().finally(() => {
+      draftSendInFlightRef.current = false;
+    });
   };
   const startDraftThreadStable = useStableCallback(startDraftThread);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this draft's thread starter in the module-level registry the command palette calls

@@ -37,6 +37,10 @@ export function openThreadBoard(threadRef: ScopedThreadRef): void {
   );
 }
 
+export function threadStillStartingError(): Error {
+  return new Error(m(msg("This thread is still starting. Try again in a moment.")));
+}
+
 type DraftThreadStarter = () => Promise<ScopedThreadRef | null>;
 
 const draftThreadStarters = new Map<DraftId, DraftThreadStarter>();
@@ -60,9 +64,7 @@ export async function openDraftThreadBoard(draftId: DraftId): Promise<void> {
   const promotedTo = useComposerDraftStore.getState().getDraftSession(draftId)?.promotedTo;
   if (promotedTo) {
     // A first send, or an earlier start, is still creating the thread the board needs.
-    if (!(await waitForThreadShell(promotedTo, 30_000))) {
-      throw new Error(m(msg("This thread is still starting. Try again in a moment.")));
-    }
+    if (!(await waitForThreadShell(promotedTo, 30_000))) throw threadStillStartingError();
     openThreadBoard(promotedTo);
     return;
   }
