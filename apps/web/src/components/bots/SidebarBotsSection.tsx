@@ -10,8 +10,8 @@ import {
   ChevronDownIcon,
   CircleAlertIcon,
   Clock3Icon,
-  LoaderCircleIcon,
   MessagesSquareIcon,
+  PlayIcon,
   PlusIcon,
 } from "lucide-react";
 import { T, useGT } from "gt-react";
@@ -461,7 +461,7 @@ function SidebarBotThreadLink(props: {
       (thread.blockedOnThreadWait === true || thread.pendingBackgroundTasks.length > 0));
   const failed = status === "failed" || status === "limited";
   const StatusIcon = running
-    ? LoaderCircleIcon
+    ? PlayIcon
     : waiting
       ? Clock3Icon
       : failed
@@ -507,7 +507,7 @@ function SidebarBotThreadLink(props: {
             aria-hidden
             className={cn(
               "size-3.5",
-              running && "text-primary motion-safe:animate-spin",
+              running && "text-primary",
               waiting && "text-warning",
               failed && "text-error",
             )}
