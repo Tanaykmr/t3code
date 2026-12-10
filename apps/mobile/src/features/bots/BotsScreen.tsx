@@ -1,7 +1,7 @@
 import type { EnvironmentBot } from "@t3tools/client-runtime/state/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { useGT } from "gt-react-native";
+import { plural, part, useGT } from "gt-react-native";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -41,7 +41,7 @@ function PinnedBot({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={unread ? gt("{name}, unread", { name: bot.name }) : bot.name}
+      accessibilityLabel={unread ? gt`${{ name: bot.name }}, unread` : bot.name}
       className="w-[68px] items-center gap-2.5 active:opacity-70"
       onPress={onOpen}
     >
@@ -77,9 +77,9 @@ export function BotRow({
   const detail = archived
     ? bot.title
     : preview?.kind === "question"
-      ? gt("Question needs an answer")
+      ? gt`Question needs an answer`
       : preview?.kind === "working"
-        ? gt("Working…")
+        ? gt`Working…`
         : preview?.kind === "message"
           ? preview.text
           : bot.title;
@@ -88,7 +88,7 @@ export function BotRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[bot.name, detail, time, !archived && unread ? gt("Unread") : ""]
+      accessibilityLabel={[bot.name, detail, time, !archived && unread ? gt`Unread` : ""]
         .filter(Boolean)
         .join(", ")}
       className="min-h-[65px] flex-row items-center gap-3 active:bg-subtle"
@@ -205,7 +205,7 @@ export function BotsScreen() {
         .map(({ environmentId }) => environmentId),
     ),
   );
-  const formatTime = useMessageTimeFormatter(gt("Yesterday"));
+  const formatTime = useMessageTimeFormatter(gt`Yesterday`);
   const rooms = partitionRooms(useEnvironmentBotRooms(), query);
   const open = (entry: EnvironmentBot) => {
     selectDetail({
@@ -217,8 +217,8 @@ export function BotsScreen() {
     return (
       <EmptyState
         variant="plain"
-        title={gt("Bots are not available")}
-        detail={gt("Connect an environment that supports bots to see them here.")}
+        title={gt`Bots are not available`}
+        detail={gt`Connect an environment that supports bots to see them here.`}
       />
     );
   }
@@ -243,10 +243,10 @@ export function BotsScreen() {
           </View>
           <View className="items-center gap-2">
             <Text className="text-xl text-foreground" style={{ fontWeight: "700" }}>
-              {gt("No bots yet")}
+              {gt`No bots yet`}
             </Text>
             <Text className="max-w-72 text-center text-base text-foreground-muted">
-              {gt("Create a bot with its own persona and a private chat.")}
+              {gt`Create a bot with its own persona and a private chat.`}
             </Text>
           </View>
           <BotCreationButton action={createBot} />
@@ -255,7 +255,7 @@ export function BotsScreen() {
         <>
           {!searching && pinned.length > 0 ? (
             <View className="mb-7 gap-2">
-              <Text className="text-xs font-semibold text-foreground-muted">{gt("Pinned")}</Text>
+              <Text className="text-xs font-semibold text-foreground-muted">{gt`Pinned`}</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -274,10 +274,8 @@ export function BotsScreen() {
           {active.length > 0 || searching ? (
             <Text className="mb-1 text-xs font-semibold text-foreground-muted">
               {searching
-                ? gt("{count, plural, one {{count} bot} other {{count} bots}}", {
-                    count: active.length,
-                  })
-                : gt("All bots")}
+                ? gt`${plural({ count: active.length }, { one: part`${{ count: active.length }} bot`, other: part`${{ count: active.length }} bots` })}`
+                : gt`All bots`}
             </Text>
           ) : null}
           {active.map((entry) => (
@@ -290,7 +288,7 @@ export function BotsScreen() {
           ))}
           {!searching || rooms.length > 0 ? (
             <View className="mt-5 min-h-10 flex-row items-center justify-between">
-              <Text className="text-xs font-semibold text-foreground-muted">{gt("Rooms")}</Text>
+              <Text className="text-xs font-semibold text-foreground-muted">{gt`Rooms`}</Text>
               <BotCreationButton action={createRoom} iconOnly />
             </View>
           ) : null}
@@ -324,10 +322,8 @@ export function BotsScreen() {
               </Text>
               <Text className="text-sm text-foreground-muted">
                 {room.archivedAt === null
-                  ? gt("{count, plural, one {{count} bot} other {{count} bots}}", {
-                      count: room.memberBotIds.length,
-                    })
-                  : gt("Archived")}
+                  ? gt`${plural({ count: room.memberBotIds.length }, { one: part`${{ count: room.memberBotIds.length }} bot`, other: part`${{ count: room.memberBotIds.length }} bots` })}`
+                  : gt`Archived`}
               </Text>
               <SymbolView name="chevron.right" size={13} tintColorClassName="accent-icon-muted" />
             </Pressable>
@@ -339,11 +335,9 @@ export function BotsScreen() {
               onPress={() => navigation.dispatch(StackActions.push("ArchivedBots", { query }))}
             >
               <SymbolView name="archivebox" size={20} tintColorClassName="accent-icon-muted" />
-              <Text className="flex-1 text-base text-foreground">{gt("Archived")}</Text>
+              <Text className="flex-1 text-base text-foreground">{gt`Archived`}</Text>
               <Text className="text-sm text-foreground-muted">
-                {gt("{count, plural, one {{count} bot} other {{count} bots}}", {
-                  count: archived.length,
-                })}
+                {gt`${plural({ count: archived.length }, { one: part`${{ count: archived.length }} bot`, other: part`${{ count: archived.length }} bots` })}`}
               </Text>
               <SymbolView name="chevron.right" size={13} tintColorClassName="accent-icon-muted" />
             </Pressable>

@@ -25,7 +25,7 @@ export function useBoatConnect() {
     const failed = (error: unknown) =>
       toastManager.add({
         type: "error",
-        title: gt("Could not connect to {name}", { name: row.server.displayName }),
+        title: gt`Could not connect to ${{ name: row.server.displayName }}`,
         description: String(error),
       });
     const paired = await pair({
@@ -47,8 +47,8 @@ export function useBoatConnect() {
     }
     toastManager.add({
       type: "success",
-      title: gt("Connected to {name}", { name: row.server.displayName }),
-      description: gt("Start threads on it from the environment picker."),
+      title: gt`Connected to ${{ name: row.server.displayName }}`,
+      description: gt`Start threads on it from the environment picker.`,
     });
     return true;
   };

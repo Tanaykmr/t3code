@@ -67,7 +67,7 @@ export function BotKnowledgeSections(props: {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
-        title: gt("Could not save"),
+        title: gt`Could not save`,
         description: String(squashAtomCommandFailure(result)),
       });
       return false;
@@ -101,14 +101,14 @@ export function BotKnowledgeSections(props: {
               <div className="min-w-0 flex-1">
                 <p className="break-words text-foreground/80">{memory.text}</p>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
-                  <span>{memory.source === "bot" ? gt("from chat") : gt("added")}</span>
+                  <span>{memory.source === "bot" ? gt`from chat` : gt`added`}</span>
                   {memory.expiresOn ? (
-                    <span>{gt("Until {date} (UTC)", { date: memory.expiresOn })}</span>
+                    <span>{gt`Until ${{ date: memory.expiresOn }} (UTC)`}</span>
                   ) : null}
                   {memory.contextStatus === "expired" ? (
-                    <span className="font-medium">{gt("Expired")}</span>
+                    <span className="font-medium">{gt`Expired`}</span>
                   ) : memory.contextStatus === "omitted" ? (
-                    <span className="font-medium">{gt("Outside context limit")}</span>
+                    <span className="font-medium">{gt`Outside context limit`}</span>
                   ) : null}
                   {memory.expiresOn && canSaveMemory ? (
                     <Button
@@ -137,7 +137,7 @@ export function BotKnowledgeSections(props: {
                 size="icon-xs"
                 variant="ghost-muted"
                 disabled={!canDelete}
-                aria-label={gt("Forget")}
+                aria-label={gt`Forget`}
                 onClick={async () =>
                   report(
                     await remove({
@@ -179,8 +179,8 @@ export function BotKnowledgeSections(props: {
             nativeInput
             size="sm"
             maxLength={BOT_MEMORY_MAX_LENGTH}
-            placeholder={gt("Add something to remember")}
-            aria-label={gt("Add something to remember")}
+            placeholder={gt`Add something to remember`}
+            aria-label={gt`Add something to remember`}
             disabled={!canSaveMemory}
             value={memoryDraft}
             onChange={(event) => setMemoryDraft(event.target.value)}
@@ -212,7 +212,7 @@ export function BotKnowledgeSections(props: {
           <Button
             size="icon-xs"
             variant="ghost-muted"
-            aria-label={gt("Add skill")}
+            aria-label={gt`Add skill`}
             disabled={!canSaveSkill}
             onClick={() => setSkillDraft({ name: "", description: "", instructions: "" })}
           >
@@ -220,9 +220,7 @@ export function BotKnowledgeSections(props: {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          {gt("To use a skill explicitly, start your message with {command}.", {
-            command: "/skill <name>",
-          })}
+          {gt`To use a skill explicitly, start your message with ${{ command: "/skill <name>" }}.`}
         </p>
         <ul className="flex flex-col gap-1.5">
           {(knowledge?.skills ?? []).map((skill) => (
@@ -231,7 +229,7 @@ export function BotKnowledgeSections(props: {
                 size="sm"
                 disabled={!canSaveSkill}
                 checked={skill.enabled}
-                aria-label={gt("Use {skill}", { skill: skill.name })}
+                aria-label={gt`Use ${{ skill: skill.name }}`}
                 onCheckedChange={(checked) => void toggleSkill(skill, checked)}
               />
               <div className="min-w-0 flex-1">
@@ -244,7 +242,7 @@ export function BotKnowledgeSections(props: {
                 size="icon-xs"
                 variant="ghost-muted"
                 disabled={!canDelete}
-                aria-label={gt("Delete {skill}", { skill: skill.name })}
+                aria-label={gt`Delete ${{ skill: skill.name }}`}
                 onClick={async () =>
                   report(
                     await remove({
@@ -285,8 +283,8 @@ export function BotKnowledgeSections(props: {
               nativeInput
               size="sm"
               maxLength={BOT_SKILL_NAME_MAX_LENGTH}
-              placeholder={gt("Skill name")}
-              aria-label={gt("Skill name")}
+              placeholder={gt`Skill name`}
+              aria-label={gt`Skill name`}
               value={skillDraft.name}
               onChange={(event) => setSkillDraft({ ...skillDraft, name: event.target.value })}
             />
@@ -294,8 +292,8 @@ export function BotKnowledgeSections(props: {
               nativeInput
               size="sm"
               maxLength={BOT_SKILL_DESCRIPTION_MAX_LENGTH}
-              placeholder={gt("Skill description (optional)")}
-              aria-label={gt("Skill description (optional)")}
+              placeholder={gt`Skill description (optional)`}
+              aria-label={gt`Skill description (optional)`}
               value={skillDraft.description}
               onChange={(event) =>
                 setSkillDraft({ ...skillDraft, description: event.target.value })
@@ -304,8 +302,8 @@ export function BotKnowledgeSections(props: {
             <Textarea
               rows={3}
               maxLength={BOT_SKILL_MAX_LENGTH}
-              placeholder={gt("When to use it and what to do")}
-              aria-label={gt("Skill instructions")}
+              placeholder={gt`When to use it and what to do`}
+              aria-label={gt`Skill instructions`}
               value={skillDraft.instructions}
               onChange={(event) =>
                 setSkillDraft({ ...skillDraft, instructions: event.target.value })

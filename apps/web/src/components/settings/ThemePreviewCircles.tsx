@@ -1,5 +1,5 @@
 import { PRODUCT_NAME } from "@t3tools/shared/productBrand";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, type Msg } from "gt-react";
 import { MoonIcon, SunIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import {
@@ -78,10 +78,10 @@ export function previewColorsOf(
   return card.previews.find((preview) => preview.mode === mode)?.colors ?? null;
 }
 
-const ILLUSTRATED_THEME_NAMES: Readonly<Record<string, string>> = {
-  blueprint: msg("Blueprint", { $context: "color theme name" }),
-  "blueprint-light": msg("Blueprint Light", { $context: "color theme name" }),
-  "night-sky": msg("Night Sky", { $context: "color theme name" }),
+const ILLUSTRATED_THEME_NAMES: Readonly<Record<string, string | Msg>> = {
+  blueprint: msg({ context: "color theme name" })`Blueprint`,
+  "blueprint-light": msg({ context: "color theme name" })`Blueprint Light`,
+  "night-sky": msg({ context: "color theme name" })`Night Sky`,
 };
 
 export function getThemeCardDefinition(
@@ -225,8 +225,8 @@ export function ThemePreviewCircles({
               <button
                 aria-label={
                   mode === "light"
-                    ? gt("Use {label} light mode", { label })
-                    : gt("Use {label} dark mode", { label })
+                    ? gt`Use ${{ label }} light mode`
+                    : gt`Use ${{ label }} dark mode`
                 }
                 aria-pressed={isPicked}
                 className={cn(
@@ -261,7 +261,7 @@ export function ThemePreviewCircles({
                 ) : null}
               </button>
             }
-            label={mode === "light" ? gt("Use for light mode only") : gt("Use for dark mode only")}
+            label={mode === "light" ? gt`Use for light mode only` : gt`Use for dark mode only`}
           />
         );
       })}

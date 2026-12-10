@@ -103,9 +103,9 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
     trimmedName === ""
       ? null
       : !isValidBotName(trimmedName)
-        ? gt("Use letters, numbers, dots, dashes or underscores. No spaces.")
+        ? gt`Use letters, numbers, dots, dashes or underscores. No spaces.`
         : taken
-          ? gt("Another bot already has this name.")
+          ? gt`Another bot already has this name.`
           : null;
   const canSave =
     canWrite &&
@@ -143,7 +143,7 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
     setBusy(false);
     if (AsyncResult.isFailure(result)) {
       const cause = squashAtomCommandFailure(result);
-      setError(cause instanceof Error ? cause.message : gt("Could not save the bot."));
+      setError(cause instanceof Error ? cause.message : gt`Could not save the bot.`);
       return;
     }
     navigation.goBack();
@@ -164,7 +164,7 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
       avoidsKeyboard
       header={
         <SheetHeader
-          title={editing ? gt("Edit bot") : gt("New bot")}
+          title={editing ? gt`Edit bot` : gt`New bot`}
           onCancel={() => navigation.goBack()}
           dismissDisabled={busy}
         />
@@ -173,7 +173,7 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
         <Button
           fullWidth
           tone="contrast"
-          label={editing ? gt("Save") : gt("Create bot")}
+          label={editing ? gt`Save` : gt`Create bot`}
           loading={busy}
           disabled={!canSave}
           onPress={() => void save()}
@@ -184,7 +184,7 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
     >
       <View className="gap-4" pointerEvents={busy ? "none" : "auto"}>
         <View className="gap-1.5">
-          <Text className="text-xs text-foreground-muted">{gt("Avatar")}</Text>
+          <Text className="text-xs text-foreground-muted">{gt`Avatar`}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -213,9 +213,9 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
           </ScrollView>
         </View>
         <View className="gap-1.5">
-          <Text className="text-xs text-foreground-muted">{gt("Name")}</Text>
+          <Text className="text-xs text-foreground-muted">{gt`Name`}</Text>
           <TextInput
-            accessibilityLabel={gt("Name")}
+            accessibilityLabel={gt`Name`}
             placeholderTextColorClassName="accent-foreground-muted"
             autoCapitalize="words"
             autoCorrect={false}
@@ -229,10 +229,10 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
           ) : null}
         </View>
         <View className="gap-1.5">
-          <Text className="text-xs text-foreground-muted">{gt("Title (optional)")}</Text>
+          <Text className="text-xs text-foreground-muted">{gt`Title (optional)`}</Text>
           <TextInput
-            accessibilityLabel={gt("Title (optional)")}
-            placeholder={gt("What does this bot do?")}
+            accessibilityLabel={gt`Title (optional)`}
+            placeholder={gt`What does this bot do?`}
             placeholderTextColorClassName="accent-foreground-muted"
             maxLength={BOT_TITLE_MAX_LENGTH}
             value={title}
@@ -241,11 +241,11 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
           />
         </View>
         <View className="gap-1.5">
-          <Text className="text-xs text-foreground-muted">{gt("Persona (optional)")}</Text>
+          <Text className="text-xs text-foreground-muted">{gt`Persona (optional)`}</Text>
           <TextInput
             multiline
-            accessibilityLabel={gt("Persona (optional)")}
-            placeholder={gt("How this bot works and what it cares about.")}
+            accessibilityLabel={gt`Persona (optional)`}
+            placeholder={gt`How this bot works and what it cares about.`}
             placeholderTextColorClassName="accent-foreground-muted"
             maxLength={BOT_PERSONA_MAX_LENGTH}
             value={persona}
@@ -256,8 +256,8 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
         </View>
         {editing === null ? null : (
           <ListSection
-            title={gt("Work targets")}
-            footer={gt("Projects this bot may start coding work in, besides its home project.")}
+            title={gt`Work targets`}
+            footer={gt`Projects this bot may start coding work in, besides its home project.`}
           >
             {projects
               .filter((project) => project.id !== editing.projectId)
@@ -281,7 +281,7 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
         )}
         {editing === null ? (
           <>
-            <ListSection title={gt("Home project")}>
+            <ListSection title={gt`Home project`}>
               {projects.map((project, index) => (
                 <ListChoiceRow
                   key={project.id}
@@ -292,7 +292,7 @@ export function BotEditorScreen({ route }: StaticScreenProps<BotEditorParams>) {
                 />
               ))}
             </ListSection>
-            <ListSection title={gt("Agent")}>
+            <ListSection title={gt`Agent`}>
               {providers.map((group, index) => (
                 <ListChoiceRow
                   key={group.providerKey}

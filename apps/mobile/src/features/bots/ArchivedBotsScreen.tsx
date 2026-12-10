@@ -1,5 +1,5 @@
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { useGT } from "gt-react-native";
+import { plural, part, useGT } from "gt-react-native";
 import { Text } from "react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -17,16 +17,14 @@ export function ArchivedBotsScreen({ route }: StaticScreenProps<{ readonly query
 
   return (
     <>
-      <AppBar title={gt("Archived bots")} onBack={() => navigation.goBack()} hideBottomBorder />
+      <AppBar title={gt`Archived bots`} onBack={() => navigation.goBack()} hideBottomBorder />
       <ScreenScrollView
         className="flex-1 bg-screen"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 20 }}
       >
         <Text className="mb-1 text-xs font-semibold text-foreground-muted">
-          {gt("{count, plural, one {{count} bot} other {{count} bots}}", {
-            count: archived.length,
-          })}
+          {gt`${plural({ count: archived.length }, { one: part`${{ count: archived.length }} bot`, other: part`${{ count: archived.length }} bots` })}`}
         </Text>
         {archived.map(({ environmentId, bot }) => (
           <BotRow

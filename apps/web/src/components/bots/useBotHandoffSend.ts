@@ -82,9 +82,10 @@ export function useBotHandoffSend(input: {
     }
     if (pendingHandoffs.get(targetKey)?.key === key) pendingHandoffs.delete(targetKey);
     clearBotMentionChips(targetKey);
+    const bots = others.map((mention) => mention.label).join(", ");
     toastManager.add({
       type: "success",
-      title: m(msg("Sent to {bots}"), { bots: others.map((mention) => mention.label).join(", ") }),
+      title: m(msg`Sent to ${{ bots }}`),
     });
     return skipThread ? "handed-off-only" : "handed-off";
   };

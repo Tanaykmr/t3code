@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   NAVIGATION_TAB_ORDER,
+  effectiveHiddenNavigationTabs,
   navigationCustomizationAvailable,
   moveNavigationTab,
   overflowNavigationTabs,
@@ -14,6 +15,22 @@ import {
 } from "./navigation-tab-order";
 
 describe("navigation tab order", () => {
+  it("keeps the other shared entry available when its remembered holder is hidden", () => {
+    const hidden = effectiveHiddenNavigationTabs(
+      ["usage", "pullRequests"],
+      "threads",
+      "pullRequests",
+    );
+    expect(visibleNavigationTabs(undefined, hidden)).toEqual(["threads", "bots", "issues"]);
+    const activeHidden = effectiveHiddenNavigationTabs(["issues"], "issues", "issues");
+    expect(visibleNavigationTabs(undefined, activeHidden)).toEqual([
+      "threads",
+      "bots",
+      "pullRequests",
+      "usage",
+    ]);
+  });
+
   it("enables customization only above four registered sections, excluding Settings", () => {
     expect(navigationCustomizationAvailable()).toBe(false);
     expect(navigationCustomizationAvailable(3)).toBe(false);

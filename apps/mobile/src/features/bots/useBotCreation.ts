@@ -42,7 +42,7 @@ export function useBotCreation(
   const targets = permitted[kind].filter(
     ({ id }) => eligibleIds === undefined || eligibleIds.has(id),
   );
-  const title = kind === "bot" ? gt("New bot") : gt("New room");
+  const title = kind === "bot" ? gt`New bot` : gt`New room`;
   const items = targets.map((target) => ({
     id: target.id,
     title: target.title,

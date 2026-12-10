@@ -10,6 +10,7 @@ export const LOCALES = [
   { code: "de", path: "de", name: "Deutsch" },
   { code: "ja", path: "ja", name: "日本語" },
   { code: "ko", path: "ko", name: "한국어" },
+  { code: "pl", path: "pl", name: "Polski" },
   { code: "ru", path: "ru", name: "Русский" },
 ] as const;
 
@@ -36,3 +37,10 @@ export const localeStaticPaths = () =>
     params: { locale: entry.path || undefined },
     props: { locale: entry.code as Locale },
   }));
+
+/** Splits `"On ARM? {deb} or {appimage}."` so callers can render each `{key}` as markup. */
+export const templateParts = (template: string): Array<string | { key: string }> =>
+  template
+    .split(/(\{\w+\})/)
+    .filter(Boolean)
+    .map((part) => (/^\{\w+\}$/.test(part) ? { key: part.slice(1, -1) } : part));

@@ -10,6 +10,7 @@ import {
   DATABASE_MIGRATIONS_STARTED_MESSAGE,
 } from "@t3tools/shared/databaseMigrationLog";
 import { reconcileV2PreviewMigration } from "./reconcileV2PreviewMigration.ts";
+import { hasPendingTalosMigrations, runTalosMigrations } from "./TalosMigrations.ts";
 
 import Migration0001 from "./Migrations/001_OrchestrationEvents.ts";
 import Migration0002 from "./Migrations/002_OrchestrationCommandReceipts.ts";
@@ -130,11 +131,20 @@ import Migration0116 from "./Migrations/116_ForkHistoryMembership.ts";
 import Migration0117 from "./Migrations/117_WorkflowMailSender.ts";
 import Migration0118 from "./Migrations/118_WorkflowPools.ts";
 import Migration0119 from "./Migrations/119_WorkflowRunSubject.ts";
-import Migration0120 from "./Migrations/120_BoatEnvironments.ts";
-import Migration0121 from "./Migrations/121_BoatEnvironmentName.ts";
-import Migration0122 from "./Migrations/122_BoatCleanupAccess.ts";
-import Migration0123 from "./Migrations/123_Boards.ts";
-import Migration0124 from "./Migrations/124_BoatIdlePolicy.ts";
+import Migration0120 from "./Migrations/120_PeerLinkReachabilityErrors.ts";
+import Migration0121 from "./Migrations/121_AgentFeedbackErrorCode.ts";
+import Migration0122 from "./Migrations/122_WorkflowOpenedRunReceipts.ts";
+import Migration0123 from "./Migrations/123_WorkflowRunTagIndex.ts";
+import Migration0124 from "./Migrations/124_PullRequestThreadIndex.ts";
+import Migration0125 from "./Migrations/125_WorkflowRunReferenceLookup.ts";
+import Migration0126 from "./Migrations/126_ScheduledTaskPendingOutcome.ts";
+import Migration0127 from "./Migrations/127_ScheduledRunPromptIndex.ts";
+import Migration0128 from "./Migrations/128_RunRestartContinuationIndex.ts";
+import Migration0129 from "./Migrations/129_PendingSettleScripts.ts";
+import Migration0130 from "./Migrations/130_CleanMessageSearchIndex.ts";
+import Migration0131 from "./Migrations/131_WorkflowRunResultPreviews.ts";
+import Migration0132 from "./Migrations/132_DropCommandReceiptSequenceIndex.ts";
+import Migration0133 from "./Migrations/133_StripStoredToolOutputImageBytes.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -257,11 +267,20 @@ const migrationEntries = [
   [117, "WorkflowMailSender", Migration0117],
   [118, "WorkflowPools", Migration0118],
   [119, "WorkflowRunSubject", Migration0119],
-  [120, "BoatEnvironments", Migration0120],
-  [121, "BoatEnvironmentName", Migration0121],
-  [122, "BoatCleanupAccess", Migration0122],
-  [123, "Boards", Migration0123],
-  [124, "BoatIdlePolicy", Migration0124],
+  [120, "PeerLinkReachabilityErrors", Migration0120],
+  [121, "AgentFeedbackErrorCode", Migration0121],
+  [122, "WorkflowOpenedRunReceipts", Migration0122],
+  [123, "WorkflowRunTagIndex", Migration0123],
+  [124, "PullRequestThreadIndex", Migration0124],
+  [125, "WorkflowRunReferenceLookup", Migration0125],
+  [126, "ScheduledTaskPendingOutcome", Migration0126],
+  [127, "ScheduledRunPromptIndex", Migration0127],
+  [128, "RunRestartContinuationIndex", Migration0128],
+  [129, "PendingSettleScripts", Migration0129],
+  [130, "CleanMessageSearchIndex", Migration0130],
+  [131, "WorkflowRunResultPreviews", Migration0131],
+  [132, "DropCommandReceiptSequenceIndex", Migration0132],
+  [133, "StripStoredToolOutputImageBytes", Migration0133],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -276,19 +295,16 @@ const makeMigrationLoader = (throughId?: number) =>
   );
 
 const FIRST_V2_MIGRATION_ID = 55;
-const legacyForkMigrations = [
-  "BoatEnvironments",
-  "BoatEnvironmentName",
-  "BoatCleanupAccess",
-  "Boards",
-  "BoatIdlePolicy",
-];
-const FIRST_FORK_MIGRATION_ID = 112;
+const boatMigrations = ["BoatEnvironments", "BoatEnvironmentName", "BoatCleanupAccess"];
+const legacyTalosTails = [
+  { start: 112, names: ["Boards"] },
+  { start: 112, names: [...boatMigrations, "Boards"] },
+  { start: 120, names: [...boatMigrations, "Boards", "BoatIdlePolicy"] },
+] as const;
 
-export function skippedV2Migrations(
-  recorded: ReadonlyArray<{ readonly id: number; readonly name: string }>,
-  throughId?: number,
-): string[] {
+type MigrationRow = { readonly id: number; readonly name: string };
+
+function skippedMigrations(recorded: ReadonlyArray<MigrationRow>, throughId?: number): string[] {
   const latestRecordedId = Math.max(0, ...recorded.map((row) => row.id));
   const recordedNames = new Map(recorded.map((row) => [row.id, row.name]));
   return migrationManifest.flatMap(([id, name]) => {
@@ -303,6 +319,32 @@ export function skippedV2Migrations(
   });
 }
 
+function legacyTalosTailStart(recorded: ReadonlyArray<MigrationRow>): number | undefined {
+  for (const { start, names } of legacyTalosTails) {
+    const tail = recorded.filter(({ id }) => id >= start).sort((a, b) => a.id - b.id);
+    if (
+      tail.length > 0 &&
+      tail.length <= names.length &&
+      tail.every((row, index) => row.id === start + index && row.name === names[index]) &&
+      skippedMigrations(recorded, start - 1).length === 0
+    ) {
+      return start;
+    }
+  }
+  return undefined;
+}
+
+export function skippedV2Migrations(
+  recorded: ReadonlyArray<MigrationRow>,
+  throughId?: number,
+): string[] {
+  const start = legacyTalosTailStart(recorded);
+  return skippedMigrations(
+    start === undefined ? recorded : recorded.filter(({ id }) => id < start),
+    throughId,
+  );
+}
+
 // Migrators skip ids up to the highest recorded, so collisions must be reconciled or refused.
 const prepareV2MigrationHistory = Effect.fn("prepareV2MigrationHistory")(function* (
   throughId?: number,
@@ -312,50 +354,26 @@ const prepareV2MigrationHistory = Effect.fn("prepareV2MigrationHistory")(functio
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
   if (tables.length === 0) return;
-  const readHistory = sql<{
-    readonly migration_id: number;
-    readonly name: string;
-  }>`SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id`;
+  const readHistory = sql<MigrationRow>`
+    SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
+  `;
   let recorded = yield* readHistory;
-  if (
-    (throughId === undefined || throughId >= FIRST_FORK_MIGRATION_ID) &&
-    recorded.some(
-      (row) =>
-        row.migration_id === FIRST_FORK_MIGRATION_ID &&
-        (row.name === legacyForkMigrations[0] || row.name === "Boards"),
-    )
-  ) {
+  const mayRemoveTail = (start: number | undefined): start is number =>
+    start !== undefined && (throughId === undefined || throughId >= start);
+  if (mayRemoveTail(legacyTalosTailStart(recorded))) {
     recorded = yield* sql.withTransaction(
       Effect.gen(function* () {
         const current = yield* readHistory;
-        const tail = current.filter((row) => row.migration_id >= FIRST_FORK_MIGRATION_ID);
-        const previous = current.slice(0, current.length - tail.length);
-        const expectedTail = tail[0]?.name === "Boards" ? ["Boards"] : legacyForkMigrations;
-        if (
-          tail.length === 0 ||
-          !tail.every(
-            (row, index) =>
-              row.migration_id === FIRST_FORK_MIGRATION_ID + index &&
-              row.name === expectedTail[index],
-          ) ||
-          skippedV2Migrations(
-            current.map((row) => ({ id: row.migration_id, name: row.name })),
-            FIRST_FORK_MIGRATION_ID - 1,
-          ).length > 0
-        ) {
-          return current;
-        }
-        // Renumbered fork migrations replay against existing tables after upstream runs.
-        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= ${FIRST_FORK_MIGRATION_ID}`;
-        return previous;
+        const start = legacyTalosTailStart(current);
+        if (!mayRemoveTail(start)) return current;
+        // Talos schema stays in place and replays idempotently after the upstream suffix.
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= ${start}`;
+        return current.filter(({ id }) => id < start);
       }),
     );
   }
-  const skipped = skippedV2Migrations(
-    recorded.map((row) => ({ id: row.migration_id, name: row.name })),
-    throughId,
-  );
-  const latestRecordedId = Math.max(0, ...recorded.map((row) => row.migration_id));
+  const skipped = skippedMigrations(recorded, throughId);
+  const latestRecordedId = Math.max(0, ...recorded.map((row) => row.id));
   if (skipped.length === 0) return;
   return yield* new Migrator.MigrationError({
     kind: "BadState",
@@ -379,7 +397,8 @@ export const hasPendingMigrations = Effect.fn("hasPendingMigrations")(function* 
     FROM effect_sql_migrations
   `;
   const row = rows[0];
-  return (row?.latestId ?? 0) < latestMigrationId || (row?.previewRows ?? 0) > 0;
+  if ((row?.latestId ?? 0) < latestMigrationId || (row?.previewRows ?? 0) > 0) return true;
+  return yield* hasPendingTalosMigrations();
 });
 
 const run = Migrator.make({});
@@ -440,7 +459,14 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   }).pipe(
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
   );
-  const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
+  const talosMigrations =
+    toMigrationInclusive === undefined && (yield* hasPendingTalosMigrations())
+      ? yield* runTalosMigrations
+      : [];
+  const migrations = [
+    ...executedMigrations.map(([id, name]) => `${id}_${name}`),
+    ...talosMigrations.map(([id, name]) => `talos/${id}_${name}`),
+  ];
   yield* migrations.length === 0
     ? Effect.logDebug("Database schema is current")
     : Effect.log(DATABASE_MIGRATIONS_FINISHED_MESSAGE).pipe(Effect.annotateLogs({ migrations }));

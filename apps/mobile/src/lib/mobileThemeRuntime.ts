@@ -1,5 +1,10 @@
 import { resolveTextScaleVariables } from "./appearancePreferences";
 import {
+  resolveFontFamilyVariables,
+  type MobileFontId,
+  type MobileMonoFontId,
+} from "./fontFamilies";
+import {
   MOBILE_BUILT_IN_THEME_IDS,
   type MobileBuiltInThemeId,
 } from "@t3tools/shared/themePalettes";
@@ -16,6 +21,8 @@ export type MobileUniwindThemeName =
 
 export interface MobileThemeRuntimeState {
   readonly baseFontSize: number;
+  readonly fontId: MobileFontId;
+  readonly monoFontId: MobileMonoFontId;
   readonly themeAppearance: MobileThemeAppearance;
   readonly themeMode: MobileThemeMode;
 }
@@ -24,7 +31,7 @@ export type MobileThemeRuntimeOperation =
   | {
       readonly kind: "update-text-variables";
       readonly themeName: "light" | "dark" | MobileUniwindThemeName;
-      readonly variables: Readonly<Record<string, number>>;
+      readonly variables: Readonly<Record<string, string | number>>;
     }
   | {
       readonly kind: "set-appearance-mode";
@@ -56,8 +63,16 @@ export function createMobileThemeRuntimeOperations(
 ): ReadonlyArray<MobileThemeRuntimeOperation> {
   const operations: MobileThemeRuntimeOperation[] = [];
 
-  if (previous === null || previous.baseFontSize !== next.baseFontSize) {
-    const variables = resolveTextScaleVariables(next.baseFontSize);
+  if (
+    previous === null ||
+    previous.baseFontSize !== next.baseFontSize ||
+    previous.fontId !== next.fontId ||
+    previous.monoFontId !== next.monoFontId
+  ) {
+    const variables = {
+      ...resolveTextScaleVariables(next.baseFontSize),
+      ...resolveFontFamilyVariables(next.fontId, next.monoFontId),
+    };
     for (const themeName of UNIWIND_THEME_NAMES) {
       operations.push({ kind: "update-text-variables", themeName, variables });
     }

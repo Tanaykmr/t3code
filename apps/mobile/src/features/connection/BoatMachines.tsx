@@ -96,34 +96,30 @@ export function useBoatControllers() {
 function useBoatLabels() {
   const gt = useGT();
   const lifecycle: Record<BoatServer["lifecycle"], string> = {
-    provisioning: gt("Starting"),
-    running: gt("Running"),
-    stopping: gt("Stopping"),
-    stopped: gt("Stopped"),
-    failed: gt("Needs attention"),
-    deleting: gt("Deleting"),
+    provisioning: gt`Starting`,
+    running: gt`Running`,
+    stopping: gt`Stopping`,
+    stopped: gt`Stopped`,
+    failed: gt`Needs attention`,
+    deleting: gt`Deleting`,
   };
   const failure: Record<NonNullable<NonNullable<BoatServer["operation"]>["failure"]>, string> = {
-    unauthorized: gt("Boat rejected the API key."),
-    "quota-exceeded": gt("Boat refused: plan limit or billing."),
-    "provider-unavailable": gt("Boat did not answer. Try again."),
-    "provider-rejected": gt("Boat rejected the request."),
-    "bootstrap-failed": gt("{product} could not start on the machine.", { product: PRODUCT_NAME }),
-    "snapshot-expired": gt("The saved disk has expired."),
-    "not-found": gt(
-      "Boat could not locate this machine. Check the configured key’s access in Boat.",
-    ),
-    "unresolved-create": gt("Could not tell which machine Boat made. Check the Boat dashboard."),
-    "machine-running": gt("Boat reports it running again. Stop it before deleting."),
-    "bootstrap-unavailable": gt("This server cannot set up {product} on a Boat machine yet.", {
-      product: PRODUCT_NAME,
-    }),
+    unauthorized: gt`Boat rejected the API key.`,
+    "quota-exceeded": gt`Boat refused: plan limit or billing.`,
+    "provider-unavailable": gt`Boat did not answer. Try again.`,
+    "provider-rejected": gt`Boat rejected the request.`,
+    "bootstrap-failed": gt`${{ product: PRODUCT_NAME }} could not start on the machine.`,
+    "snapshot-expired": gt`The saved disk has expired.`,
+    "not-found": gt`Boat could not locate this machine. Check the configured key’s access in Boat.`,
+    "unresolved-create": gt`Could not tell which machine Boat made. Check the Boat dashboard.`,
+    "machine-running": gt`Boat reports it running again. Stop it before deleting.`,
+    "bootstrap-unavailable": gt`This server cannot set up ${{ product: PRODUCT_NAME }} on a Boat machine yet.`,
   };
   const action: Record<BoatAction, string> = {
-    forget: gt("Forget record"),
-    stop: gt("Stop"),
-    resume: gt("Resume"),
-    delete: gt("Delete"),
+    forget: gt`Forget record`,
+    stop: gt`Stop`,
+    resume: gt`Resume`,
+    delete: gt`Delete`,
   };
   return { lifecycle, failure, action };
 }
@@ -143,20 +139,20 @@ function BoatIdleTimeoutControl(props: {
   const gt = useGT();
   return (
     <View className="gap-1.5">
-      <Text className="text-sm font-t3-medium text-foreground">{gt("Idle timeout")}</Text>
+      <Text className="text-sm font-t3-medium text-foreground">{gt`Idle timeout`}</Text>
       <SegmentedControl
         options={[
           ...BOAT_IDLE_CHOICES_SECONDS.map((seconds) => ({
             value: seconds,
-            label: gt("{minutes} min", { minutes: seconds / 60 }),
+            label: gt`${{ minutes: seconds / 60 }} min`,
           })),
-          { value: "off" as const, label: gt("Off", { $context: "setting disabled" }) },
+          { value: "off" as const, label: gt({ context: "setting disabled" })`Off` },
         ]}
         selected={props.value ?? "off"}
         onSelect={(value) => props.onSelect(value === "off" ? null : value)}
       />
       <Text className="text-sm text-foreground-muted">
-        {gt("Stops after this much time without activity. It wakes when you use it again.")}
+        {gt`Stops after this much time without activity. It wakes when you use it again.`}
       </Text>
     </View>
   );
@@ -189,17 +185,17 @@ function BoatMachineRow({
     server.idleTimeoutSeconds === undefined
       ? null
       : idleTimeout === null
-        ? gt("Idle stop is off")
-        : gt("Stops when idle after {minutes} min", { minutes: idleTimeout / 60 });
+        ? gt`Idle stop is off`
+        : gt`Stops when idle after ${{ minutes: idleTimeout / 60 }} min`;
   const lastActivityMs = server.lastActivityAt ? Date.parse(server.lastActivityAt) : NaN;
   const lastActivity =
     idlePolicy !== null && Number.isFinite(lastActivityMs)
-      ? gt("Last active {time}", {
+      ? gt`Last active ${{
           time: new Intl.DateTimeFormat(locale, {
             dateStyle: "medium",
             timeStyle: "short",
           }).format(lastActivityMs),
-        })
+        }}`
       : null;
   const minutesLeft =
     row.stale || server.autoStopAt === null || server.lifecycle !== "running"
@@ -207,22 +203,22 @@ function BoatMachineRow({
       : Math.max(0, Math.round((Date.parse(server.autoStopAt) - nowMs) / 60_000));
   const retentionWarning =
     server.lifecycle === "running" && server.autoStopAt !== null
-      ? gt("Boat may discard the workspace at automatic stop, depending on its retention settings.")
+      ? gt`Boat may discard the workspace at automatic stop, depending on its retention settings.`
       : null;
   const details = [
-    server.size === "small" ? gt("Small") : gt("Default"),
-    minutesLeft === null ? null : gt("Stops in {minutes} min", { minutes: minutesLeft }),
+    server.size === "small" ? gt`Small` : gt`Default`,
+    minutesLeft === null ? null : gt`Stops in ${{ minutes: minutesLeft }} min`,
     row.cost === null ? null : `$${row.cost.usd.toFixed(row.cost.usd < 0.01 ? 4 : 2)}`,
-    !row.stale && server.retention === "expired" ? gt("Disk expired") : null,
+    !row.stale && server.retention === "expired" ? gt`Disk expired` : null,
     !row.stale && server.lifecycle === "failed" && server.observedPower === "running"
-      ? gt("Boat reports it running")
+      ? gt`Boat reports it running`
       : null,
   ].filter((part): part is string => part !== null);
   const stale =
     row.staleReason === "controller-offline"
-      ? gt("Controller offline")
+      ? gt`Controller offline`
       : row.staleReason === "provider"
-        ? gt("Boat data is stale. Showing last known state.")
+        ? gt`Boat data is stale. Showing last known state.`
         : null;
   const failure =
     server.operation?.stage === "failed" && server.operation.failure != null
@@ -239,7 +235,7 @@ function BoatMachineRow({
       setBusy(false);
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         Dialog.alert(
-          gt("Could not update {name}", { name: server.displayName }),
+          gt`Could not update ${{ name: server.displayName }}`,
           String(squashAtomCommandFailure(result)),
         );
       }
@@ -254,7 +250,7 @@ function BoatMachineRow({
     );
     setBusy(false);
     if (!outcome.ok && outcome.error !== null) {
-      Dialog.alert(gt("Could not update {name}", { name: server.displayName }), outcome.error);
+      Dialog.alert(gt`Could not update ${{ name: server.displayName }}`, outcome.error);
     }
   };
   const confirmThen = (action: BoatAction) => {
@@ -262,10 +258,7 @@ function BoatMachineRow({
     if (action === "forget") {
       Dialog.confirm({
         title: labels.action.forget,
-        message: gt(
-          "Forget {name} from {product}? Confirm it has been deleted in Boat. Forgetting its record does not stop billing.",
-          { name: server.displayName, product: PRODUCT_NAME },
-        ),
+        message: gt`Forget ${{ name: server.displayName }} from ${{ product: PRODUCT_NAME }}? Confirm it has been deleted in Boat. Forgetting its record does not stop billing.`,
         confirmText: labels.action.forget,
         destructive: true,
         onConfirm: () => void run("forget"),
@@ -275,18 +268,14 @@ function BoatMachineRow({
     Dialog.confirm(
       action === "stop"
         ? {
-            title: gt("Stop {name}?", { name: server.displayName }),
-            message: gt(
-              "Running agents and terminals on it are interrupted. Its files and threads stay on the saved disk.",
-            ),
+            title: gt`Stop ${{ name: server.displayName }}?`,
+            message: gt`Running agents and terminals on it are interrupted. Its files and threads stay on the saved disk.`,
             confirmText: labels.action.stop,
             onConfirm: () => void run("stop"),
           }
         : {
-            title: gt("Permanently delete {name}?", { name: server.displayName }),
-            message: gt(
-              "Its workspace, threads and files on Boat are purged. This cannot be undone.",
-            ),
+            title: gt`Permanently delete ${{ name: server.displayName }}?`,
+            message: gt`Its workspace, threads and files on Boat are purged. This cannot be undone.`,
             confirmText: labels.action.delete,
             destructive: true,
             onConfirm: () => void run("delete"),
@@ -302,10 +291,7 @@ function BoatMachineRow({
     await connectGuest(row);
     setBusy(false);
   };
-  const accessibilityLabel = gt("{name}, {state}", {
-    name: server.displayName,
-    state: labels.lifecycle[server.lifecycle],
-  });
+  const accessibilityLabel = gt`${{ name: server.displayName }}, ${{ state: labels.lifecycle[server.lifecycle] }}`;
   const saveIdleTimeout = async (idleTimeoutSeconds: BoatIdleTimeout) => {
     if (busy || !canEditIdle) return;
     if (idleTimeoutSeconds === idleTimeout) {
@@ -321,14 +307,14 @@ function BoatMachineRow({
     if (result._tag === "Success") setEditingIdle(false);
     else if (!isAtomCommandInterrupted(result)) {
       Dialog.alert(
-        gt("Could not update {name}", { name: server.displayName }),
+        gt`Could not update ${{ name: server.displayName }}`,
         String(squashAtomCommandFailure(result)),
       );
     }
   };
   const menuItems = [
     ...(row.connectable
-      ? [{ id: "connect", title: gt("Connect"), onPress: () => void connect() }]
+      ? [{ id: "connect", title: gt`Connect`, onPress: () => void connect() }]
       : []),
     ...actions.map((action) => ({
       id: action,
@@ -340,7 +326,7 @@ function BoatMachineRow({
       ? [
           {
             id: "idle-timeout",
-            title: gt("Idle timeout"),
+            title: gt`Idle timeout`,
             onPress: () => setEditingIdle((editing) => !editing),
           },
         ]
@@ -350,7 +336,7 @@ function BoatMachineRow({
       : [
           {
             id: "manage",
-            title: gt("Manage {environment}", { environment: server.displayName }),
+            title: gt`Manage ${{ environment: server.displayName }}`,
             onPress: () => onOpenEnvironment(guestId),
           },
         ]),
@@ -363,7 +349,7 @@ function BoatMachineRow({
     <View
       accessible={disabled}
       accessibilityLabel={rowAccessibilityLabel}
-      accessibilityHint={disabled ? undefined : gt("Shows machine actions")}
+      accessibilityHint={disabled ? undefined : gt`Shows machine actions`}
       accessibilityState={{ disabled, busy }}
       className="min-h-14 flex-row items-center gap-3 p-4"
     >
@@ -411,7 +397,7 @@ function BoatMachineRow({
       {editingIdle && canEditIdle ? (
         <View className="gap-2 px-4 pb-4" pointerEvents={busy ? "none" : "auto"}>
           <BoatIdleTimeoutControl value={idleTimeout} onSelect={saveIdleTimeout} />
-          <Button label={gt("Cancel")} tone="text" onPress={() => setEditingIdle(false)} />
+          <Button label={gt`Cancel`} tone="text" onPress={() => setEditingIdle(false)} />
         </View>
       ) : null}
     </>
@@ -455,9 +441,7 @@ function BoatKeyRow(props: {
       );
       if (!boatKeyRouteIsPrivate(Option.getOrNull(route)?.socketUrl ?? null)) {
         Dialog.alert(
-          gt(
-            "This connection is plain HTTP over the network. Enter the key over HTTPS, T3 Connect, or on that machine.",
-          ),
+          gt`This connection is plain HTTP over the network. Enter the key over HTTPS, T3 Connect, or on that machine.`,
         );
         return;
       }
@@ -471,12 +455,12 @@ function BoatKeyRow(props: {
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
         Dialog.alert(
-          apiKey === null ? gt("Could not remove the Boat key") : gt("Could not save the Boat key"),
+          apiKey === null ? gt`Could not remove the Boat key` : gt`Could not save the Boat key`,
           String(squashAtomCommandFailure(result)),
         );
       }
     } else if (result.value.status === "invalid") {
-      Dialog.alert(gt("Boat did not accept that key"));
+      Dialog.alert(gt`Boat did not accept that key`);
     } else {
       if (apiKey === null) setBoatEnvironment("");
       setEditing(false);
@@ -485,26 +469,24 @@ function BoatKeyRow(props: {
   return (
     <View className="gap-2 p-4">
       <Text className="text-base font-t3-bold text-foreground">
-        {gt("Boat account on {environment}", { environment: props.label })}
+        {gt`Boat account on ${{ environment: props.label }}`}
       </Text>
       <Text className="text-sm text-foreground-muted">
         {account.status === "configured"
-          ? gt("Using {account}", { account: account.label ?? "Boat" })
+          ? gt`Using ${{ account: account.label ?? "Boat" }}`
           : account.status === "invalid"
-            ? gt("Boat rejected the saved key. Enter a new one.")
-            : gt("Add a scoped Boat API key to create machines from this server.")}
+            ? gt`Boat rejected the saved key. Enter a new one.`
+            : gt`Add a scoped Boat API key to create machines from this server.`}
       </Text>
       {showForm && !privateRoute ? (
         <Text className="text-sm text-foreground-muted">
-          {gt(
-            "This connection is plain HTTP over the network. Enter the key over HTTPS, T3 Connect, or on that machine.",
-          )}
+          {gt`This connection is plain HTTP over the network. Enter the key over HTTPS, T3 Connect, or on that machine.`}
         </Text>
       ) : showForm ? (
         <>
           <AppTextInput
-            accessibilityLabel={gt("Boat environment (optional)")}
-            placeholder={gt("Boat environment (optional)")}
+            accessibilityLabel={gt`Boat environment (optional)`}
+            placeholder={gt`Boat environment (optional)`}
             maxLength={120}
             autoCapitalize="none"
             autoCorrect={false}
@@ -513,7 +495,7 @@ function BoatKeyRow(props: {
             onChangeText={setBoatEnvironment}
           />
           <SecretTextInput
-            accessibilityLabel={gt("Boat API key")}
+            accessibilityLabel={gt`Boat API key`}
             placeholder="boat_…"
             value={draft}
             editable={!saving}
@@ -526,7 +508,7 @@ function BoatKeyRow(props: {
         <View className="flex-row flex-wrap gap-2">
           {editing ? (
             <Button
-              label={gt("Cancel")}
+              label={gt`Cancel`}
               tone="text"
               disabled={saving}
               onPress={() => {
@@ -536,7 +518,7 @@ function BoatKeyRow(props: {
             />
           ) : canReplace ? (
             <Button
-              label={gt("Replace key")}
+              label={gt`Replace key`}
               disabled={saving}
               onPress={() => {
                 setBoatEnvironment(account.environment ?? "");
@@ -546,13 +528,13 @@ function BoatKeyRow(props: {
           ) : null}
           {canRemove ? (
             <Button
-              label={gt("Remove key")}
+              label={gt`Remove key`}
               tone="text"
               disabled={saving}
               onPress={() =>
                 Dialog.confirm({
-                  title: gt("Remove the stored Boat key?"),
-                  confirmText: gt("Remove key"),
+                  title: gt`Remove the stored Boat key?`,
+                  confirmText: gt`Remove key`,
                   destructive: true,
                   onConfirm: () => void save(null),
                 })
@@ -589,7 +571,7 @@ export function BoatMachinesSection({
   if (controllers.length === 0) return null;
   return (
     <View className="mt-5">
-      <SettingsSection title={gt("Boat machines")}>
+      <SettingsSection title={gt`Boat machines`}>
         {controllers
           .filter(({ environment, snapshot }) =>
             boatOffersKeySetup({ environmentId: environment.environmentId, snapshot }, controllers),
@@ -657,17 +639,14 @@ export function BoatCreateSection(props: { readonly onCreated: () => void }) {
   const discard =
     pending === null ? null : (
       <Button
-        label={gt("Discard saved create")}
+        label={gt`Discard saved create`}
         tone="text"
         disabled={creating}
         onPress={() =>
           Dialog.confirm({
-            title: gt("Discard saved create"),
-            message: gt(
-              "Discard the saved create for {name} on this device? The machine may already exist and incur charges. Check the Boat dashboard before creating another machine.",
-              { name },
-            ),
-            confirmText: gt("Discard saved create"),
+            title: gt`Discard saved create`,
+            message: gt`Discard the saved create for ${{ name }} on this device? The machine may already exist and incur charges. Check the Boat dashboard before creating another machine.`,
+            confirmText: gt`Discard saved create`,
             destructive: true,
             onConfirm: async () => {
               const outcome = await boatCreateJournal.discard(pending);
@@ -681,9 +660,7 @@ export function BoatCreateSection(props: { readonly onCreated: () => void }) {
     return (
       <View className="gap-2">
         <Text className="px-4 text-sm text-foreground-muted">
-          {gt("Reconnect to the original environment with maintenance access to retry {name}.", {
-            name,
-          })}
+          {gt`Reconnect to the original environment with maintenance access to retry ${{ name }}.`}
         </Text>
         {discard}
       </View>
@@ -708,7 +685,7 @@ export function BoatCreateSection(props: { readonly onCreated: () => void }) {
     if (outcome === undefined) return;
     if (!outcome.ok) {
       if (outcome.error !== null) {
-        Dialog.alert(gt("Could not create the Boat machine"), outcome.error);
+        Dialog.alert(gt`Could not create the Boat machine`, outcome.error);
       }
       return;
     }
@@ -719,9 +696,7 @@ export function BoatCreateSection(props: { readonly onCreated: () => void }) {
   return (
     <View collapsable={false} className="gap-2">
       <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
-        {gt("Or create a Boat machine on {environment}", {
-          environment: controller.environment.label,
-        })}
+        {gt`Or create a Boat machine on ${{ environment: controller.environment.label }}`}
       </Text>
       <View className="gap-3 rounded-[26px] border-continuous bg-grouped-card p-4">
         <View
@@ -733,17 +708,15 @@ export function BoatCreateSection(props: { readonly onCreated: () => void }) {
               options={selectable.map((entry) => ({
                 value: entry.environment.environmentId,
                 label: entry.environment.label,
-                accessibilityLabel: gt("Create on {environment}", {
-                  environment: entry.environment.label,
-                }),
+                accessibilityLabel: gt`Create on ${{ environment: entry.environment.label }}`,
               }))}
               selected={controller.environment.environmentId}
               onSelect={setControllerId}
             />
           ) : null}
           <AppTextInput
-            accessibilityLabel={gt("Machine name")}
-            placeholder={gt("Scratch machine")}
+            accessibilityLabel={gt`Machine name`}
+            placeholder={gt`Scratch machine`}
             maxLength={64}
             value={name}
             editable={!locked}
@@ -751,8 +724,8 @@ export function BoatCreateSection(props: { readonly onCreated: () => void }) {
           />
           <SegmentedControl
             options={[
-              { value: "small", label: gt("Small") },
-              { value: "default", label: gt("Default") },
+              { value: "small", label: gt`Small` },
+              { value: "default", label: gt`Default` },
             ]}
             selected={size}
             onSelect={setSize}
@@ -760,8 +733,8 @@ export function BoatCreateSection(props: { readonly onCreated: () => void }) {
           <SegmentedControl
             options={BOAT_TTL_CHOICES_SECONDS.map((seconds) => ({
               value: seconds,
-              label: gt("{hours} h", { hours: seconds / 3600 }),
-              accessibilityLabel: gt("Stops after {hours} hours", { hours: seconds / 3600 }),
+              label: gt`${{ hours: seconds / 3600 }} h`,
+              accessibilityLabel: gt`Stops after ${{ hours: seconds / 3600 }} hours`,
             }))}
             selected={ttlSeconds}
             onSelect={setTtlSeconds}
@@ -777,27 +750,18 @@ export function BoatCreateSection(props: { readonly onCreated: () => void }) {
         </View>
         {controller.subscriptionStale ? (
           <Text className="text-sm text-foreground-muted">
-            {gt("Boat data is stale. Showing last known state.")}
+            {gt`Boat data is stale. Showing last known state.`}
           </Text>
         ) : (
           <Text className="text-sm leading-normal text-foreground-muted">
             {rate
-              ? `${gt(
-                  "{rate}/hour list price, billed by Boat to {account}. Boat stops it {hours} h after each start, interrupting running work.",
-                  {
-                    rate: `$${rate.usdPerHour.toFixed(3)}`,
-                    account: controller.snapshot.account.label ?? "Boat",
-                    hours: ttlSeconds / 3600,
-                  },
-                )} `
+              ? `${gt`${{ rate: `$${rate.usdPerHour.toFixed(3)}` }}/hour list price, billed by Boat to ${{ account: controller.snapshot.account.label ?? "Boat" }}. Boat stops it ${{ hours: ttlSeconds / 3600 }} h after each start, interrupting running work.`} `
               : null}
-            {gt(
-              "Boat may discard the workspace at automatic stop, depending on its retention settings.",
-            )}
+            {gt`Boat may discard the workspace at automatic stop, depending on its retention settings.`}
           </Text>
         )}
         <Button
-          label={gt("Create machine")}
+          label={gt`Create machine`}
           tone="primary"
           loading={creating}
           disabled={creating || name.trim() === ""}

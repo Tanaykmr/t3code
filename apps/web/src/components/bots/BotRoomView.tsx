@@ -34,11 +34,11 @@ import { BotMentionComposer } from "./BotMentionComposer";
 import { openBotRoomEditor } from "./BotRoomDialog";
 
 const DELIVERY_LABEL = {
-  queued: msg("Queued", { $context: "bot delivery status" }),
-  accepted: msg("Working", { $context: "bot delivery status" }),
-  settled: msg("Replied", { $context: "bot delivery status" }),
-  blocked: msg("Blocked", { $context: "bot delivery status" }),
-  cancelled: msg("Stopped", { $context: "bot delivery status" }),
+  queued: msg({ context: "bot delivery status" })`Queued`,
+  accepted: msg({ context: "bot delivery status" })`Working`,
+  settled: msg({ context: "bot delivery status" })`Replied`,
+  blocked: msg({ context: "bot delivery status" })`Blocked`,
+  cancelled: msg({ context: "bot delivery status" })`Stopped`,
 } as const;
 
 const DELIVERY_REASON = {
@@ -50,7 +50,7 @@ const DELIVERY_REASON = {
   "Chat deleted": msg("Chat deleted"),
   "Needs more access than the sender has": msg("Needs more access than the sender has"),
   "The run failed": msg("The run failed"),
-  Stopped: msg("Stopped", { $context: "bot delivery status" }),
+  Stopped: msg({ context: "bot delivery status" })`Stopped`,
   "Could not deliver": msg("Could not deliver"),
 } as const;
 
@@ -110,7 +110,7 @@ export function BotRoomView(props: {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
-        title: gt("Could not update room"),
+        title: gt`Could not update room`,
         description: String(squashAtomCommandFailure(result)),
       });
     }
@@ -122,13 +122,10 @@ export function BotRoomView(props: {
         <WorkspacePageHeader electron={isElectron} className="gap-3 border-b border-border">
           <MessagesSquareIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <div className="flex min-w-0 flex-1 flex-col">
-            <h1 className="truncate text-sm font-medium">{room?.name ?? gt("Room")}</h1>
+            <h1 className="truncate text-sm font-medium">{room?.name ?? gt`Room`}</h1>
             {room === null ? null : (
               <p className="truncate text-xs text-muted-foreground">
-                {gt("{members} · default {responder}", {
-                  members: members.map((bot) => bot.name).join(", "),
-                  responder: botById.get(room.defaultBotId)?.name ?? "",
-                })}
+                {gt`${{ members: members.map((bot) => bot.name).join(", ") }} · default ${{ responder: botById.get(room.defaultBotId)?.name ?? "" }}`}
               </p>
             )}
           </div>
@@ -137,7 +134,7 @@ export function BotRoomView(props: {
               <Button
                 size="icon-sm"
                 variant="ghost-muted"
-                aria-label={gt("Edit room")}
+                aria-label={gt`Edit room`}
                 onClick={() =>
                   openBotRoomEditor({ mode: "edit", environmentId: props.environmentId, room })
                 }
@@ -148,7 +145,7 @@ export function BotRoomView(props: {
                 size="icon-sm"
                 variant="ghost-muted"
                 disabled={busy}
-                aria-label={archived ? gt("Restore room") : gt("Archive room")}
+                aria-label={archived ? gt`Restore room` : gt`Archive room`}
                 onClick={() => void setArchived(!archived)}
               >
                 {archived ? <ArchiveRestoreIcon aria-hidden /> : <ArchiveIcon aria-hidden />}
@@ -165,14 +162,14 @@ export function BotRoomView(props: {
                 message={message}
                 senderName={
                   message.sender.kind === "bot"
-                    ? (botById.get(message.sender.botId)?.name ?? gt("Bot"))
-                    : gt("You")
+                    ? (botById.get(message.sender.botId)?.name ?? gt`Bot`)
+                    : gt`You`
                 }
                 senderBot={
                   message.sender.kind === "bot" ? botById.get(message.sender.botId) : undefined
                 }
                 deliveries={deliveriesByMessage.get(message.id) ?? []}
-                botName={(botId) => botById.get(botId)?.name ?? gt("Bot")}
+                botName={(botId) => botById.get(botId)?.name ?? gt`Bot`}
                 seatThread={(botId) => seatByBot.get(botId)}
               />
             ))}
@@ -192,7 +189,7 @@ export function BotRoomView(props: {
           <BotMentionComposer
             bots={members}
             disabled={room === null || archived || !canPost}
-            placeholder={gt("Message {room}", { room: room?.name ?? "" })}
+            placeholder={gt`Message ${{ room: room?.name ?? "" }}`}
             onSend={async ({ messageId, text, mentions }) => {
               if (room === null) return false;
               const result = await send({
@@ -208,7 +205,7 @@ export function BotRoomView(props: {
                 if (!isAtomCommandInterrupted(result)) {
                   toastManager.add({
                     type: "error",
-                    title: gt("Could not send"),
+                    title: gt`Could not send`,
                     description: String(squashAtomCommandFailure(result)),
                   });
                 }

@@ -61,7 +61,7 @@ export function BotOverviewSection(props: {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
-        title: archived ? gt("Could not restore bot") : gt("Could not archive bot"),
+        title: archived ? gt`Could not restore bot` : gt`Could not archive bot`,
         description: String(squashAtomCommandFailure(result)),
       });
     }
@@ -70,7 +70,7 @@ export function BotOverviewSection(props: {
   return (
     <ThreadDetailsSection
       headingId="thread-details-bot-heading"
-      title={gt("Overview")}
+      title={gt`Overview`}
       separated={false}
     >
       <div className="flex flex-col gap-2 px-2.5">
@@ -89,7 +89,7 @@ export function BotOverviewSection(props: {
             size="icon-xs"
             variant="ghost-muted"
             disabled={!canEdit}
-            aria-label={gt("Edit {name}", { name: bot.name })}
+            aria-label={gt`Edit ${{ name: bot.name }}`}
             onClick={() => openBotEditor({ mode: "edit", environmentId: props.environmentId, bot })}
           >
             <PencilIcon aria-hidden />
@@ -170,16 +170,14 @@ function BotPeerActivity(props: { readonly environmentId: EnvironmentId; readonl
       <ul className="flex flex-col gap-2">
         {rows.map((message) => {
           const from =
-            message.sender.kind === "bot"
-              ? (names.get(message.sender.botId) ?? gt("Bot"))
-              : gt("You");
+            message.sender.kind === "bot" ? (names.get(message.sender.botId) ?? gt`Bot`) : gt`You`;
           const deliveries = (channel?.deliveries ?? []).filter((d) => d.messageId === message.id);
-          const to = deliveries.map((d) => names.get(d.targetBotId) ?? gt("Bot")).join(", ");
+          const to = deliveries.map((d) => names.get(d.targetBotId) ?? gt`Bot`).join(", ");
           const status = deliveries[0]?.status;
           return (
             <li key={message.id} className="flex flex-col gap-0.5 text-xs">
               <span className="text-muted-foreground">
-                {to === "" ? from : gt("{from} to {to}", { from, to })}
+                {to === "" ? from : gt`${{ from }} to ${{ to }}`}
                 {status === undefined ? null : ` · ${m(DELIVERY_STATUS_LABEL[status])}`}
               </span>
               <span className="line-clamp-2 text-foreground/80">{message.text}</span>
@@ -192,9 +190,9 @@ function BotPeerActivity(props: { readonly environmentId: EnvironmentId; readonl
 }
 
 const DELIVERY_STATUS_LABEL = {
-  queued: msg("Queued", { $context: "bot delivery status" }),
-  accepted: msg("Working", { $context: "bot delivery status" }),
-  settled: msg("Delivered", { $context: "bot delivery status" }),
-  blocked: msg("Blocked", { $context: "bot delivery status" }),
-  cancelled: msg("Stopped", { $context: "bot delivery status" }),
+  queued: msg({ context: "bot delivery status" })`Queued`,
+  accepted: msg({ context: "bot delivery status" })`Working`,
+  settled: msg({ context: "bot delivery status" })`Delivered`,
+  blocked: msg({ context: "bot delivery status" })`Blocked`,
+  cancelled: msg({ context: "bot delivery status" })`Stopped`,
 } as const;

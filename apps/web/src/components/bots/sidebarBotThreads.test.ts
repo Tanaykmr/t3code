@@ -1,8 +1,8 @@
 import { BotId, BotRoomId, EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
+import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 import { expect, it } from "vite-plus/test";
 
 import { makeThreadFixture } from "../../test-fixtures";
-import { filterSidebarV2VisibleThreads } from "../Sidebar.logic";
 import { botThreadParents, indexBotThreads } from "./sidebarBotThreads";
 
 const environmentId = EnvironmentId.make("local");
@@ -96,5 +96,5 @@ it("groups direct MCP delegations across bot chats, keeps settled children, and 
     "Settled child",
   ]);
   expect(index.get("other:atlas")?.map(({ thread }) => thread.title)).toEqual(["DM child"]);
-  expect(filterSidebarV2VisibleThreads(threads.slice(1), null, new Set())).toEqual([]);
+  expect(filterVisibleThreadListThreads(threads.slice(1))).toEqual([]);
 });

@@ -47,19 +47,19 @@ function BotRestoreFooter(props: RestoreBot) {
     setBusy(false);
     if (AsyncResult.isFailure(result)) {
       const cause = squashAtomCommandFailure(result);
-      Dialog.alert(gt("Could not restore bot"), cause instanceof Error ? cause.message : undefined);
+      Dialog.alert(gt`Could not restore bot`, cause instanceof Error ? cause.message : undefined);
     }
   };
   return (
     <ReadOnlyComposerBar>
       <View className="w-full gap-5 py-2 pe-2">
         <Text className="text-center text-sm text-foreground-muted">
-          {gt("Archived · Read-only")}
+          {gt`Archived · Read-only`}
         </Text>
         <Button
           fullWidth
           tone="contrast"
-          label={gt("Restore bot")}
+          label={gt`Restore bot`}
           loading={busy}
           disabled={disabled}
           onPress={() => void restoreBot()}

@@ -142,7 +142,7 @@ export function observeEditor(
     const known = basis(session, id);
     if (known === undefined || known.isDeleted || present.has(id) || withheld.has(id)) continue;
     if (session.drafts.get(id)?.isDeleted) continue;
-    session.drafts.set(id, { id, type: TOMBSTONE, ...base(session, id, known), isDeleted: true });
+    session.drafts.set(id, { id, type: TOMBSTONE, ...base(known), isDeleted: true });
     session.draftOrderRevision.set(id, session.shownOrderRevision);
     changed = true;
   }
@@ -166,7 +166,7 @@ export const editorStamp = (element: {
 /** Placeholder for a record the editor dropped; it is only ever sent as a delete. */
 const TOMBSTONE = "deleted";
 
-const base = (session: BoardSession, id: string, shown: ShownRecord) => ({
+const base = (shown: ShownRecord) => ({
   version: shown.version + 1,
   versionNonce: shown.versionNonce,
   index: shown.index,

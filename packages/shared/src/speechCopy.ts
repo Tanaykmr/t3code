@@ -1,25 +1,19 @@
 import { PRODUCT_NAME } from "./productBrand.ts";
 import { CLOUD_SPEECH_PROVIDER_NAMES, type CloudSpeechProvider } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 /** @public */
 export function cloudSpeechDisclosure(
   provider: CloudSpeechProvider,
   environment: string,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ) {
   return provider === "openrouter"
     ? resolve(
-        msg(
-          "After you stop, {environment} sends the recording to OpenRouter. OpenRouter chooses who runs your model. {productName} requests zero data retention; your OpenRouter account may allow safety retention.",
-          { productName: PRODUCT_NAME, environment },
-        ),
+        msg`After you stop, ${{ environment }} sends the recording to OpenRouter. OpenRouter chooses who runs your model. ${{ productName: PRODUCT_NAME }} requests zero data retention; your OpenRouter account may allow safety retention.`,
       )
     : resolve(
-        msg(
-          "After you stop, {environment} sends your recording and vocabulary hints, including project names, to {provider}.",
-          { environment, provider: CLOUD_SPEECH_PROVIDER_NAMES[provider] },
-        ),
+        msg`After you stop, ${{ environment }} sends your recording and vocabulary hints, including project names, to ${{ provider: CLOUD_SPEECH_PROVIDER_NAMES[provider] }}.`,
       );
 }

@@ -5,12 +5,19 @@ import { shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { PlusIcon, ScaleIcon } from "lucide-react";
-import { memo } from "react";
+import { Fragment, memo, useState } from "react";
 import { T, useGT } from "gt-react";
 
+import {
+  handleHighlightedPinKeyDown,
+  isPinnedSectionBoundary,
+  useSetEnvironmentPinned,
+} from "../hooks/useEnvironmentPin";
+import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { ADD_TO_MACHINE_LABEL_CLASS, type EnvironmentOption } from "./BranchToolbar.logic";
 import { BoatMachineLabel, type BoatMachinePicker, useBoatPickerAction } from "./BoatMachinePicker";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { ProjectPinButton } from "./ProjectPinButton";
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import {
   Select,
@@ -18,6 +25,7 @@ import {
   SelectGroupLabel,
   SelectItem,
   SelectPopup,
+  SelectSeparator,
   SelectValue,
 } from "./ui/select";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
@@ -52,30 +60,33 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
 }: BranchToolbarEnvironmentSelectorProps) {
   const gt = useGT();
   const boatAction = useBoatPickerAction();
+  const [open, setOpen] = useState(false);
+  const setEnvironmentPinned = useSetEnvironmentPinned();
   const composerFloatingLayerProps = useComposerMenuProps();
-  const shortcutLabel = shortcutLabelForCommand(
-    useAtomValue(primaryServerKeybindingsAtom),
-    "composer.host",
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const shortcutLabel = shortcutLabelForCommand(keybindings, "composer.host");
+  const pinShortcutLabel = shortcutLabelForCommand(keybindings, "thread.pin");
+  const orderedEnvironments = useOrderWhileOpen(
+    availableEnvironments.filter((env) => !boatPicker?.managedIds.has(env.environmentId)),
+    (env) => env.environmentId,
+    open,
   );
   const activeEnvironment =
     availableEnvironments.find((env) => env.environmentId === environmentId) ?? null;
   const activeBoat = boatPicker?.rows.find(
     (row) => row.server.guestEnvironmentId === environmentId,
   );
-  const localEnvironments = availableEnvironments.filter(
-    (env) => !boatPicker?.managedIds.has(env.environmentId),
-  );
-  const newBoatLabel = gt("New Boat machine…");
+  const newBoatLabel = gt`New Boat machine…`;
 
   const environmentItems = [
     ...(onAutoEnvironment
-      ? [{ value: AUTO_VALUE, label: autoEnvironmentLabel ?? gt("Auto balance") }]
+      ? [{ value: AUTO_VALUE, label: autoEnvironmentLabel ?? gt`Auto balance` }]
       : []),
-    ...localEnvironments.map((env) => ({
+    ...orderedEnvironments.map((env) => ({
       value: environmentValue(env.environmentId),
       label: env.label,
     })),
-    ...(onAddToMachine ? [{ value: ADD_MACHINE_VALUE, label: gt("Add to another machine") }] : []),
+    ...(onAddToMachine ? [{ value: ADD_MACHINE_VALUE, label: gt`Add to another machine` }] : []),
     ...(boatPicker?.rows.map((row) => ({
       value: boatValue(row.key),
       label: row.server.displayName,
@@ -98,17 +109,19 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           kind={activeEnvironment?.machine ?? "server"}
           className="size-3 shrink-0"
         />
-        <ComposerContextLabel>{activeEnvironment?.label ?? gt("Run on")}</ComposerContextLabel>
+        <ComposerContextLabel>{activeEnvironment?.label ?? gt`Run on`}</ComposerContextLabel>
       </span>
     );
     return (
-      <SharedTooltipTrigger render={lockedRow} label={activeEnvironment?.label ?? gt("Run on")} />
+      <SharedTooltipTrigger render={lockedRow} label={activeEnvironment?.label ?? gt`Run on`} />
     );
   }
 
   return (
     <Select
       modal={false}
+      open={open}
+      onOpenChange={setOpen}
       onOpenChangeComplete={boatAction.onOpenChangeComplete}
       value={
         autoEnvironmentLabel
@@ -138,14 +151,14 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           <ComposerSelectControl
             size="xs"
             className="min-w-0 max-w-full"
-            aria-label={gt("Run on")}
+            aria-label={gt`Run on`}
             data-composer-shortcut="composer.host"
             data-composer-context-control
           />
         }
         label={
           <>
-            {autoEnvironmentLabel ?? activeEnvironment?.label ?? gt("Run on")}
+            {autoEnvironmentLabel ?? activeEnvironment?.label ?? gt`Run on`}
             {shortcutLabel ? ` · ${shortcutLabel}` : null}
           </>
         }
@@ -163,11 +176,23 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
             {autoEnvironmentLabel ??
               activeBoat?.server.displayName ??
               activeEnvironment?.label ??
-              gt("Run on")}
+              gt`Run on`}
           </SelectValue>
         </ComposerContextLabel>
       </SharedTooltipTrigger>
-      <SelectPopup alignItemWithTrigger={false} {...composerFloatingLayerProps}>
+      <SelectPopup
+        alignItemWithTrigger={false}
+        onKeyDown={(event) =>
+          handleHighlightedPinKeyDown(
+            event,
+            keybindings,
+            orderedEnvironments,
+            (env) => env.environmentId,
+            (env) => setEnvironmentPinned(env.environmentId, !env.pinned),
+          )
+        }
+        {...composerFloatingLayerProps}
+      >
         <SelectGroup>
           <SelectGroupLabel>
             <T>Run on</T>
@@ -184,22 +209,40 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
             >
               <span className="inline-flex items-center gap-1.5">
                 <ScaleIcon className="size-3" aria-hidden="true" />
-                {autoEnvironmentLabel ?? gt("Auto balance")}
+                {autoEnvironmentLabel ?? gt`Auto balance`}
               </span>
             </SelectItem>
           )}
-          {localEnvironments.map((env) => (
-            <SelectItem
-              key={env.environmentId}
-              value={environmentValue(env.environmentId)}
-              disabled={onEnvironmentChange === undefined && env.environmentId !== environmentId}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <EnvironmentMachineIcon kind={env.machine} className="size-3" />
-                {env.label}
-              </span>
-            </SelectItem>
-          ))}
+          {orderedEnvironments.map((env, index) => {
+            const showPinnedBreak = isPinnedSectionBoundary(
+              orderedEnvironments,
+              index,
+              (candidate) => candidate.pinned === true,
+            );
+            return (
+              <Fragment key={env.environmentId}>
+                {showPinnedBreak ? <SelectSeparator /> : null}
+                <SelectItem
+                  value={environmentValue(env.environmentId)}
+                  data-pin-item-id={env.environmentId}
+                  disabled={
+                    onEnvironmentChange === undefined && env.environmentId !== environmentId
+                  }
+                >
+                  <span className="flex w-full min-w-0 items-center gap-1.5">
+                    <EnvironmentMachineIcon kind={env.machine} className="size-3 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{env.label}</span>
+                    <ProjectPinButton
+                      name={env.label}
+                      pinned={env.pinned === true}
+                      shortcutLabel={pinShortcutLabel}
+                      onToggle={() => setEnvironmentPinned(env.environmentId, !env.pinned)}
+                    />
+                  </span>
+                </SelectItem>
+              </Fragment>
+            );
+          })}
           {onAddToMachine ? (
             <SelectItem value={ADD_MACHINE_VALUE}>
               <span className={ADD_TO_MACHINE_LABEL_CLASS}>
@@ -211,7 +254,7 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
         </SelectGroup>
         {boatPicker && (boatPicker.rows.length > 0 || boatPicker.canCreate) ? (
           <SelectGroup>
-            <SelectGroupLabel>{gt("Boat machines")}</SelectGroupLabel>
+            <SelectGroupLabel>{gt`Boat machines`}</SelectGroupLabel>
             {boatPicker.rows.map((row) => (
               <SelectItem
                 key={row.key}

@@ -173,7 +173,7 @@ export function useBoatMachinePicker({
       if (!isAtomCommandInterrupted(result)) {
         toastManager.add({
           type: "error",
-          title: gt("Could not wake {name}", { name: row.server.displayName }),
+          title: gt`Could not wake ${{ name: row.server.displayName }}`,
           description: String(squashAtomCommandFailure(result)),
         });
       }
@@ -226,13 +226,10 @@ export function NewBoatMachineDialog({
     <Dialog open={picker.dialogOpen} onOpenChange={(open) => !open && picker.closeCreate()}>
       <DialogPopup className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{gt("New Boat machine")}</DialogTitle>
+          <DialogTitle>{gt`New Boat machine`}</DialogTitle>
           {!scratch && (
             <DialogDescription>
-              {gt(
-                "After {product} connects to the machine, add this project to keep working on your draft.",
-                { product: PRODUCT_NAME },
-              )}
+              {gt`After ${{ product: PRODUCT_NAME }} connects to the machine, add this project to keep working on your draft.`}
             </DialogDescription>
           )}
         </DialogHeader>
@@ -247,14 +244,14 @@ export function NewBoatMachineDialog({
 export function BoatMachineLabel({ row, pending }: { row: BoatRow; pending: boolean }) {
   const gt = useGT();
   const status = row.stale
-    ? gt("Last known state")
+    ? gt`Last known state`
     : {
-        provisioning: row.server.operation?.kind === "resume" ? gt("Waking…") : gt("Creating…"),
-        running: gt("Running"),
-        stopping: gt("Stopping"),
-        stopped: pending ? gt("Waking…") : gt("Stopped"),
-        failed: gt("Needs attention"),
-        deleting: gt("Deleting"),
+        provisioning: row.server.operation?.kind === "resume" ? gt`Waking…` : gt`Creating…`,
+        running: gt`Running`,
+        stopping: gt`Stopping`,
+        stopped: pending ? gt`Waking…` : gt`Stopped`,
+        failed: gt`Needs attention`,
+        deleting: gt`Deleting`,
       }[row.server.lifecycle];
   return (
     <span className="flex min-w-0 items-center gap-1.5">

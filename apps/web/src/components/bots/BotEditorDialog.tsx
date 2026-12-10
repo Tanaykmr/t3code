@@ -129,9 +129,9 @@ function BotEditorDialog({ request }: { readonly request: EditorRequest }) {
     trimmedName === ""
       ? null
       : !isValidBotName(trimmedName)
-        ? gt("Use letters, numbers, dots, dashes or underscores. No spaces.")
+        ? gt`Use letters, numbers, dots, dashes or underscores. No spaces.`
         : takenNames.has(trimmedName.toLowerCase())
-          ? gt("Another bot already has this name.")
+          ? gt`Another bot already has this name.`
           : null;
   const model =
     selectedInstanceId === null
@@ -211,7 +211,7 @@ function BotEditorDialog({ request }: { readonly request: EditorRequest }) {
                 <span className="text-sm font-medium">
                   <T>Avatar</T>
                 </span>
-                <div role="radiogroup" aria-label={gt("Avatar")} className="flex flex-wrap gap-1.5">
+                <div role="radiogroup" aria-label={gt`Avatar`} className="flex flex-wrap gap-1.5">
                   {BOT_AVATARS.map((glyph) => {
                     const Icon = BOT_AVATAR_ICONS[glyph];
                     return (
@@ -244,7 +244,7 @@ function BotEditorDialog({ request }: { readonly request: EditorRequest }) {
                     autoFocus
                     required
                     maxLength={BOT_NAME_MAX_LENGTH}
-                    placeholder={gt("Ada")}
+                    placeholder={gt`Ada`}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     aria-invalid={nameError !== null}
@@ -256,7 +256,7 @@ function BotEditorDialog({ request }: { readonly request: EditorRequest }) {
                     nativeInput
                     id={`${id}-title`}
                     maxLength={BOT_TITLE_MAX_LENGTH}
-                    placeholder={gt("Release engineer")}
+                    placeholder={gt`Release engineer`}
                     value={title}
                     onChange={(event) => setTitle(event.target.value)}
                   />
@@ -269,7 +269,7 @@ function BotEditorDialog({ request }: { readonly request: EditorRequest }) {
                   id={`${id}-persona`}
                   rows={5}
                   maxLength={BOT_PERSONA_MAX_LENGTH}
-                  placeholder={gt("How this bot works, what it cares about, and how it talks.")}
+                  placeholder={gt`How this bot works, what it cares about, and how it talks.`}
                   value={persona}
                   onChange={(event) => setPersona(event.target.value)}
                 />
@@ -313,7 +313,7 @@ function BotEditorDialog({ request }: { readonly request: EditorRequest }) {
                       onValueChange={(value) => setProjectId(value)}
                     >
                       <SelectTrigger id={`${id}-project`} className="min-w-0">
-                        <SelectValue placeholder={gt("Choose a project")} />
+                        <SelectValue placeholder={gt`Choose a project`} />
                       </SelectTrigger>
                       <SelectPopup>
                         {projects.map((project) => (
@@ -334,7 +334,7 @@ function BotEditorDialog({ request }: { readonly request: EditorRequest }) {
                       onValueChange={(value) => setInstanceId(value)}
                     >
                       <SelectTrigger id={`${id}-provider`} className="min-w-0">
-                        <SelectValue placeholder={gt("Choose an agent")} />
+                        <SelectValue placeholder={gt`Choose an agent`} />
                       </SelectTrigger>
                       <SelectPopup>
                         {providerEntries.map((entry) => (
