@@ -1,26 +1,39 @@
 import { RegistryContext } from "@effect/atom-react";
-import { EnvironmentId } from "@t3tools/contracts";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import type { EnvironmentBot } from "@t3tools/client-runtime/state/bots";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { BotId, EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { serverEnvironment } from "../../state/server";
+import { makeThreadFixture } from "../../test-fixtures";
 import { SidebarBotsSection } from "./SidebarBotsSection";
 
 const mocks = vi.hoisted(() => ({
   environmentIds: [] as ReadonlyArray<EnvironmentId>,
+  bots: [] as ReadonlyArray<EnvironmentBot>,
+  threads: [] as ReadonlyArray<EnvironmentThreadShell>,
   openBotEditor: vi.fn(),
   openBotRoomEditor: vi.fn(),
 }));
 
 vi.mock("../../state/bots", () => ({
   useBotEnvironmentIds: () => mocks.environmentIds,
-  useEnvironmentBots: () => [],
+  useEnvironmentBots: () => mocks.bots,
   useEnvironmentBotRooms: () => [],
 }));
 
-vi.mock("../../state/entities", () => ({ useQuietThreadShell: () => null }));
+vi.mock("../../state/entities", () => ({
+  useQuietThreadShell: () => null,
+  useQuietThreadShells: () => mocks.threads,
+}));
+
+vi.mock("../../state/threads", () => {
+  const family = Atom.make(AsyncResult.success({ snapshotSequence: 1, threads: [] }));
+  return { threadFamilies: { familyAtom: () => family, mount: () => () => {} } };
+});
 
 vi.mock("../../connection/catalog", () => ({
   environmentCatalog: {
@@ -109,4 +122,85 @@ it("opens both editors directly when there is one environment", async () => {
     mode: "create",
     environmentId: local,
   });
+});
+
+it("reveals five child rows, supports keyboard navigation, and remembers collapse on remount", async () => {
+  using fixture = setup([local], []);
+  const date = "2026-01-01T00:00:00.000Z";
+  const dm = ThreadId.make("atlas-dm");
+  const projectId = makeThreadFixture().projectId;
+  mocks.bots = [
+    {
+      environmentId: local,
+      bot: {
+        id: BotId.make("atlas-test"),
+        name: "Atlas",
+        title: "",
+        avatar: "bot",
+        persona: "",
+        personaRevision: 1,
+        dmThreadId: dm,
+        peerThreadId: null,
+        projectId,
+        allowedProjectIds: [],
+        createdAt: date,
+        updatedAt: date,
+        archivedAt: null,
+      },
+    },
+  ];
+  mocks.threads = Array.from({ length: 7 }, (_, index) => {
+    const thread = makeThreadFixture({
+      environmentId: local,
+      id: ThreadId.make(`task-${index + 1}`),
+      title: `Task ${index + 1}`,
+      lineage: { rootThreadId: dm, parentThreadId: dm, relationshipToParent: "subagent" },
+      latestRun: {
+        runId: RunId.make(`run-${index}`),
+        status: "completed",
+        requestedAt: date,
+        startedAt: date,
+        completedAt: `2026-01-01T00:00:0${index}.000Z`,
+        assistantMessageId: null,
+      },
+    });
+    return { ...thread, source: { ...thread.source, creationSource: "mcp" } };
+  });
+  const section = (
+    <RegistryContext.Provider value={fixture.registry}>
+      <SidebarBotsSection routeThreadKey={null} />
+    </RegistryContext.Provider>
+  );
+  const chevronName = "Threads started by Atlas";
+  await using screen = await render(section);
+  const chevron = screen.getByRole("button", { name: chevronName });
+  const bot = screen.getByRole("link", { name: "Atlas" });
+  await expect.element(chevron).toHaveAttribute("aria-expanded", "false");
+  await expect.element(screen.getByText("Task 7")).not.toBeInTheDocument();
+  (bot.element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(chevron).toHaveAttribute("aria-expanded", "true");
+  const newest = screen.getByRole("link", { name: /Task 7/ });
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(newest).toHaveFocus();
+  expect(newest.element().textContent).toContain("Done");
+  expect(newest.element().textContent).toContain("Unread");
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(bot).toHaveFocus();
+  await expect.element(screen.getByText("Task 3")).toBeVisible();
+  await expect.element(screen.getByText("Task 2")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
+  await expect.element(screen.getByText("Task 1")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Show less" }));
+  await expect.element(screen.getByText("Task 2")).not.toBeInTheDocument();
+  await screen.unmount();
+  await using restored = await render(section);
+  const restoredChevron = restored.getByRole("button", { name: chevronName });
+  await expect.element(restoredChevron).toHaveAttribute("aria-expanded", "true");
+  await userEvent.click(restoredChevron);
+  await restored.unmount();
+  await using collapsed = await render(section);
+  await expect
+    .element(collapsed.getByRole("button", { name: chevronName }))
+    .toHaveAttribute("aria-expanded", "false");
 });

@@ -13430,5 +13430,9 @@
   "b99bae1587a83271": "Nouvelle machine Boat",
   "cc6bbdb04e0b2428": "Réveil en cours…",
   "6fa62850e7842442": "Dernier état connu",
-  "68591ec4329beddf": "Une fois {product} connecté à la machine, ajoutez ce projet pour continuer à travailler sur votre brouillon."
+  "68591ec4329beddf": "Une fois {product} connecté à la machine, ajoutez ce projet pour continuer à travailler sur votre brouillon.",
+  "6adee6c96c1d5db7": "Discussions lancées par {name}",
+  "f95b0368abc61fcc": "Aucune discussion déléguée pour le moment.",
+  "47c191801087bbbe": "Non lu",
+  "cc496a89a646cd38": "Réessayer de charger les discussions déléguées"
 }

@@ -13439,5 +13439,9 @@
   "b99bae1587a83271": "New Boat machine",
   "cc6bbdb04e0b2428": "Waking…",
   "6fa62850e7842442": "Last known state",
-  "68591ec4329beddf": "After {product} connects to the machine, add this project to keep working on your draft."
+  "68591ec4329beddf": "After {product} connects to the machine, add this project to keep working on your draft.",
+  "6adee6c96c1d5db7": "Threads started by {name}",
+  "f95b0368abc61fcc": "No delegated threads yet.",
+  "47c191801087bbbe": "Unread",
+  "cc496a89a646cd38": "Retry loading delegated threads"
 }

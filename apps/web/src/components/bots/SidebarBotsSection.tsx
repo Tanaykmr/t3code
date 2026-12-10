@@ -2,32 +2,83 @@ import { useAtomValue } from "@effect/atom-react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { connectionCatalogDisplayUrl } from "@t3tools/client-runtime/connection";
 import { type EnvironmentBot, botActivity } from "@t3tools/client-runtime/state/bots";
+import { type ThreadFamilyRead, threadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { ChevronDownIcon, MessagesSquareIcon, PlusIcon } from "lucide-react";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CircleAlertIcon,
+  Clock3Icon,
+  MessagesSquareIcon,
+  PlayIcon,
+  PlusIcon,
+} from "lucide-react";
 import { T, useGT } from "gt-react";
-import { memo, useState } from "react";
+import { memo, useEffect, useId, useState } from "react";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { attachSidebarTree } from "../../lib/sidebarTree";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useBotEnvironmentIds, useEnvironmentBotRooms, useEnvironmentBots } from "../../state/bots";
-import { useQuietThreadShell } from "../../state/entities";
+import { useQuietThreadShell, useQuietThreadShells } from "../../state/entities";
+import { threadFamilies } from "../../state/threads";
 import { serverEnvironment } from "../../state/server";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { BotAvatarIcon } from "./BotAvatarIcon";
 import { openBotEditor } from "./BotEditorDialog";
 import { openBotRoomEditor } from "./BotRoomDialog";
+import {
+  BOT_THREAD_PREVIEW_COUNT,
+  type BotThreadRow,
+  botThreadParents,
+  indexBotThreads,
+} from "./sidebarBotThreads";
+import { resolveSidebarThreadStatus } from "../Sidebar.logic";
+import { RelativeTimeLabel } from "../sidebar/RelativeTimeLabel";
 
-/** The Bots directory above the thread list: one row per bot, opening its DM. */
+const BOTS_ROW = "section:bots";
+const ARCHIVED_BOTS_ROW = "section:archived-bots";
+const NO_THREADS: ReadonlyArray<BotThreadRow> = [];
+const NO_PARENTS: ReadonlyArray<ThreadId> = [];
+
+const botThreadFamilies = Atom.family((scope: string) => {
+  const [environmentId, parents] = JSON.parse(scope) as [EnvironmentId, ReadonlyArray<ThreadId>];
+  return {
+    reads: Atom.make((get) =>
+      parents.map((id) => threadFamilyRead(get(threadFamilies.familyAtom(environmentId, id)))),
+    ),
+    mount: () => {
+      const releases = parents.map((id) =>
+        threadFamilies.mount(appAtomRegistry, environmentId, id),
+      );
+      return () => releases.forEach((release) => release());
+    },
+    retry: (reads: ReadonlyArray<ThreadFamilyRead>) => {
+      for (const [index, id] of parents.entries()) {
+        if (reads[index] === "failed") threadFamilies.refresh(appAtomRegistry, environmentId, id);
+      }
+    },
+  };
+});
+
+function attachBotsTree(node: HTMLElement | null) {
+  return attachSidebarTree(node, BOTS_ROW);
+}
+
 export function SidebarBotsSection(props: { readonly routeThreadKey: string | null }) {
   const gt = useGT();
   const bots = useEnvironmentBots();
+  const rooms = useEnvironmentBotRooms();
+  const threads = useQuietThreadShells();
   const [collapsed, setCollapsed] = useLocalStorage(
     "t3code:sidebar-bots-collapsed",
     false,
@@ -37,12 +88,29 @@ export function SidebarBotsSection(props: { readonly routeThreadKey: string | nu
   const [archivedOpen, setArchivedOpen] = useState(false);
   const active = bots.filter((entry) => entry.bot.archivedAt === null);
   const archived = bots.filter((entry) => entry.bot.archivedAt !== null);
+  const parentsByBot = botThreadParents(bots, rooms);
+  const childrenByBot =
+    collapsed || bots.length === 0 ? null : indexBotThreads(parentsByBot, bots, threads);
+  const renderBot = (entry: EnvironmentBot) => {
+    const key = `${entry.environmentId}:${entry.bot.id}`;
+    return (
+      <SidebarBotRow
+        key={key}
+        botKey={key}
+        entry={entry}
+        parents={parentsByBot.get(key) ?? NO_PARENTS}
+        threads={childrenByBot?.get(key) ?? NO_THREADS}
+        routeThreadKey={props.routeThreadKey}
+      />
+    );
+  };
   if (environmentIds.length === 0) return null;
   return (
-    <section aria-label={gt("Bots")} className="mb-2">
+    <section aria-label={gt("Bots")} className="mb-2" ref={attachBotsTree}>
       <div className="group/bots-header relative flex h-8 items-center">
         <button
           type="button"
+          data-sidebar-row={BOTS_ROW}
           aria-expanded={!collapsed}
           onClick={() => setCollapsed(!collapsed)}
           className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-xs font-medium text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -57,13 +125,7 @@ export function SidebarBotsSection(props: { readonly routeThreadKey: string | nu
       </div>
       {collapsed ? null : (
         <ul className="flex flex-col gap-px">
-          {active.map((entry) => (
-            <SidebarBotRow
-              key={`${entry.environmentId}:${entry.bot.id}`}
-              entry={entry}
-              routeThreadKey={props.routeThreadKey}
-            />
-          ))}
+          {active.map(renderBot)}
           {active.length === 0 ? (
             <li className="px-(--sidebar-row-content-inset) py-1 text-xs text-sidebar-muted-foreground">
               <T>No bots yet.</T>
@@ -73,6 +135,7 @@ export function SidebarBotsSection(props: { readonly routeThreadKey: string | nu
             <li className="list-none">
               <button
                 type="button"
+                data-sidebar-row={ARCHIVED_BOTS_ROW}
                 aria-expanded={archivedOpen}
                 onClick={() => setArchivedOpen(!archivedOpen)}
                 className="flex h-7 w-full items-center gap-1.5 rounded-md px-(--sidebar-row-content-inset) text-left text-xs text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -81,15 +144,7 @@ export function SidebarBotsSection(props: { readonly routeThreadKey: string | nu
               </button>
             </li>
           ) : null}
-          {archivedOpen
-            ? archived.map((entry) => (
-                <SidebarBotRow
-                  key={`${entry.environmentId}:${entry.bot.id}`}
-                  entry={entry}
-                  routeThreadKey={props.routeThreadKey}
-                />
-              ))
-            : null}
+          {archivedOpen ? archived.map(renderBot) : null}
         </ul>
       )}
       {collapsed ? null : <SidebarRooms environmentIds={environmentIds} />}
@@ -121,6 +176,7 @@ function SidebarRooms(props: { readonly environmentIds: ReadonlyArray<Environmen
               <Link
                 to="/rooms/$environmentId/$roomId"
                 params={{ environmentId: entry.environmentId, roomId: entry.room.id }}
+                data-sidebar-row={href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-md px-(--sidebar-row-content-inset) py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -237,6 +293,9 @@ function NewBotResourceButton(props: {
 
 const SidebarBotRow = memo(function SidebarBotRow(props: {
   readonly entry: EnvironmentBot;
+  readonly botKey: string;
+  readonly parents: ReadonlyArray<ThreadId>;
+  readonly threads: ReadonlyArray<BotThreadRow>;
   readonly routeThreadKey: string | null;
 }) {
   const gt = useGT();
@@ -245,43 +304,226 @@ const SidebarBotRow = memo(function SidebarBotRow(props: {
   const shell = useQuietThreadShell(ref);
   const activity = botActivity(shell);
   const isActive = props.routeThreadKey === scopedThreadKey(ref);
+  const rowId = `bot:${props.botKey}`;
+  const listId = useId();
+  const [expanded, setExpanded] = useLocalStorage(
+    `t3code:sidebar-bot-threads-expanded:${props.botKey}`,
+    false,
+    Schema.Boolean,
+  );
+  const toggle = () => setExpanded((open) => !open);
   return (
     <li className="list-none">
-      <Link
-        to="/$environmentId/$threadId"
-        params={buildThreadRouteParams(ref)}
-        aria-current={isActive ? "page" : undefined}
-        className={cn(
-          "flex w-full items-center gap-2.5 rounded-md px-(--sidebar-row-content-inset) py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          isActive
-            ? "bg-sidebar-row-active text-sidebar-foreground"
-            : "text-sidebar-foreground hover:bg-sidebar-row-hover",
-          bot.archivedAt !== null && !isActive && "text-sidebar-muted-foreground",
-        )}
-      >
-        <BotAvatarIcon
-          avatar={bot.avatar}
-          className="size-4 shrink-0 text-(--sidebar-icon-color)"
-        />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-medium">{bot.name}</span>
-          {bot.title === "" ? null : (
-            <span className="truncate text-xs text-sidebar-muted-foreground">{bot.title}</span>
+      <div className="relative">
+        <Link
+          to="/$environmentId/$threadId"
+          params={buildThreadRouteParams(ref)}
+          aria-current={isActive ? "page" : undefined}
+          data-sidebar-row={rowId}
+          data-sidebar-parent={bot.archivedAt === null ? BOTS_ROW : ARCHIVED_BOTS_ROW}
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-md px-(--sidebar-row-content-inset) py-1.5 text-left outline-none before:w-2 before:shrink-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            isActive
+              ? "bg-sidebar-row-active text-sidebar-foreground"
+              : "text-sidebar-foreground hover:bg-sidebar-row-hover",
+            bot.archivedAt !== null && !isActive && "text-sidebar-muted-foreground",
           )}
-        </span>
-        {activity === "idle" ? null : (
-          <span
-            className={cn(
-              "size-1.5 shrink-0 rounded-full",
-              activity === "unread" ? "bg-primary" : "bg-sidebar-muted-foreground/60",
+        >
+          <BotAvatarIcon
+            avatar={bot.avatar}
+            className="size-4 shrink-0 text-(--sidebar-icon-color)"
+          />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-sm font-medium">{bot.name}</span>
+            {bot.title === "" ? null : (
+              <span className="truncate text-xs text-sidebar-muted-foreground">{bot.title}</span>
             )}
-          >
-            <span className="sr-only">
-              {activity === "unread" ? gt(", unread reply") : gt(", working")}
-            </span>
           </span>
-        )}
-      </Link>
+          {activity === "idle" ? null : (
+            <span
+              className={cn(
+                "size-1.5 shrink-0 rounded-full",
+                activity === "unread" ? "bg-primary" : "bg-sidebar-muted-foreground/60",
+              )}
+            >
+              <span className="sr-only">
+                {activity === "unread" ? gt(", unread reply") : gt(", working")}
+              </span>
+            </span>
+          )}
+        </Link>
+        <button
+          type="button"
+          aria-label={gt("Threads started by {name}", { name: bot.name })}
+          aria-expanded={expanded}
+          aria-controls={expanded ? listId : undefined}
+          data-sidebar-action-for={rowId}
+          onClick={toggle}
+          className="absolute left-0 top-1/2 grid h-6 w-[calc(var(--sidebar-row-content-inset)+--spacing(4))] -translate-y-1/2 place-items-center rounded-md text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <ChevronDownIcon aria-hidden className={cn("size-3", !expanded && "-rotate-90")} />
+        </button>
+      </div>
+      {expanded ? (
+        <SidebarBotThreadList
+          {...props}
+          environmentId={environmentId}
+          id={listId}
+          parentRowId={rowId}
+        />
+      ) : null}
     </li>
   );
 });
+
+function SidebarBotThreadList(props: {
+  readonly environmentId: EnvironmentId;
+  readonly id: string;
+  readonly parentRowId: string;
+  readonly parents: ReadonlyArray<ThreadId>;
+  readonly threads: ReadonlyArray<BotThreadRow>;
+  readonly routeThreadKey: string | null;
+}) {
+  const gt = useGT();
+  const [showAll, setShowAll] = useState(false);
+  const families = botThreadFamilies(JSON.stringify([props.environmentId, props.parents]));
+  const familyReads = useAtomValue(families.reads);
+  const loading = familyReads.includes("pending");
+  const failed = familyReads.includes("failed");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retains registry entries for families with idle subagents while this bot's list is mounted
+  useEffect(() => families.mount(), [families]);
+  const hiddenCount = Math.max(0, props.threads.length - BOT_THREAD_PREVIEW_COUNT);
+  return (
+    <ul
+      id={props.id}
+      className="ml-[calc(var(--sidebar-row-content-inset)+--spacing(1.5))] border-l border-sidebar-border pl-1.5"
+    >
+      {!failed && props.threads.length === 0 ? (
+        <li className="px-2 py-1 text-xs text-sidebar-muted-foreground">
+          {loading ? gt("Loading…") : gt("No delegated threads yet.")}
+        </li>
+      ) : null}
+      {(showAll ? props.threads : props.threads.slice(0, BOT_THREAD_PREVIEW_COUNT)).map((item) => (
+        <SidebarBotThreadLink
+          key={item.thread.id}
+          item={item}
+          routeThreadKey={props.routeThreadKey}
+          parentRowId={props.parentRowId}
+        />
+      ))}
+      {hiddenCount > 0 ? (
+        <li>
+          <button
+            type="button"
+            data-sidebar-row={`${props.parentRowId}:more`}
+            data-sidebar-parent={props.parentRowId}
+            onClick={() => setShowAll((value) => !value)}
+            className="w-full rounded-md px-2 py-1 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            {showAll ? gt("Show less") : gt("Show {count} more", { count: hiddenCount })}
+          </button>
+        </li>
+      ) : null}
+      {failed ? (
+        <li>
+          <button
+            type="button"
+            data-sidebar-row={`${props.parentRowId}:retry`}
+            data-sidebar-parent={props.parentRowId}
+            onClick={() => families.retry(familyReads)}
+            className="w-full rounded-md px-2 py-1 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <T>Retry loading delegated threads</T>
+          </button>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+function SidebarBotThreadLink(props: {
+  readonly item: BotThreadRow;
+  readonly routeThreadKey: string | null;
+  readonly parentRowId: string;
+}) {
+  const gt = useGT();
+  const { thread, timestamp } = props.item;
+  const ref = scopeThreadRef(thread.environmentId, thread.id);
+  const threadKey = scopedThreadKey(ref);
+  const isActive = props.routeThreadKey === threadKey;
+  const status = resolveSidebarThreadStatus(thread);
+  const running = status === "working" || status === "preparing";
+  const waiting =
+    status === "input" ||
+    status === "approval" ||
+    status === "request" ||
+    (status === "waiting" &&
+      (thread.blockedOnThreadWait === true || thread.pendingBackgroundTasks.length > 0));
+  const failed = status === "failed" || status === "limited";
+  const StatusIcon = running
+    ? PlayIcon
+    : waiting
+      ? Clock3Icon
+      : failed
+        ? CircleAlertIcon
+        : CheckIcon;
+  const statusLabel = running
+    ? gt("Running")
+    : waiting
+      ? gt("Waiting")
+      : failed
+        ? gt("Failed")
+        : gt("Done");
+  const unread = !isActive && botActivity(thread) === "unread";
+  return (
+    <li>
+      <SharedTooltipTrigger
+        side="right"
+        label={
+          <>
+            <div>{thread.title}</div>
+            <div className="opacity-70">{statusLabel}</div>
+          </>
+        }
+        render={
+          <Link
+            to="/$environmentId/$threadId"
+            params={buildThreadRouteParams(ref)}
+            aria-current={isActive ? "page" : undefined}
+            data-sidebar-row={threadKey}
+            data-sidebar-parent={props.parentRowId}
+            className={cn(
+              "flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              isActive
+                ? "bg-sidebar-row-active text-sidebar-foreground"
+                : "text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+              unread && "font-medium text-sidebar-foreground",
+            )}
+          />
+        }
+      >
+        <span className="shrink-0">
+          <StatusIcon
+            aria-hidden
+            className={cn(
+              "size-3.5",
+              running && "text-primary",
+              waiting && "text-warning",
+              failed && "text-error",
+            )}
+          />
+          <span className="sr-only">{statusLabel}</span>
+        </span>
+        <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+        {unread ? (
+          <span className="size-1.5 shrink-0 rounded-full bg-primary">
+            <span className="sr-only">{gt("Unread")}</span>
+          </span>
+        ) : null}
+        <span className="shrink-0 tabular-nums text-sidebar-muted-foreground">
+          <RelativeTimeLabel timestamp={timestamp} />
+        </span>
+      </SharedTooltipTrigger>
+    </li>
+  );
+}
