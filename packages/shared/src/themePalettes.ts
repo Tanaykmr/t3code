@@ -939,8 +939,7 @@ const BLUEPRINT_CSS = `:root {
   --blueprint-glow: color-mix(in oklab, var(--app-theme-accent) 5%, transparent);
   --blueprint-figure: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='250' height='150'><g fill='none' stroke='%232a5bd0' stroke-opacity='0.42' stroke-linecap='round'><circle cx='125' cy='62' r='38' stroke-dasharray='4 5' stroke-width='1'/><circle cx='125' cy='62' r='22' stroke-width='0.8' stroke-opacity='0.294'/><path d='M125 14V110M77 62H173' stroke-width='0.7' stroke-opacity='0.336'/><path d='M87 132H163M87 127V137M163 127V137' stroke-width='0.9'/><path d='M40 30l6 6M46 30l-6 6M204 92h8M208 88v8' stroke-width='0.8'/></g></svg>");
 }
-[data-workspace-area="conversation"],
-[data-excalidraw-panel] {
+[data-workspace-area="conversation"] {
   background-image:
     radial-gradient(ellipse 70% 55% at 100% 0%, var(--blueprint-glow), transparent),
     radial-gradient(ellipse 42% 70% at 50% 50%, color-mix(in oklab, var(--app-theme-canvas) 55%, transparent), transparent),
@@ -964,12 +963,6 @@ const BLUEPRINT_CSS = `:root {
   background-position: center;
   background-size: contain;
   background-repeat: no-repeat;
-}
-[data-excalidraw-panel] canvas {
-  mix-blend-mode: multiply;
-}
-.dark [data-excalidraw-panel] canvas {
-  mix-blend-mode: screen;
 }`;
 
 export const BLUEPRINT_THEME: ThemeDefinition = {
@@ -1130,8 +1123,7 @@ const NIGHT_SKY_CSS = `:root {
   --night-sky-glow: color-mix(in oklab, var(--app-theme-accent) 7%, transparent);
   --night-sky-haze: color-mix(in oklab, oklch(0.75 0.12 330) 7%, transparent);
 }
-[data-workspace-area="conversation"],
-[data-excalidraw-panel] {
+[data-workspace-area="conversation"] {
   background-image:
     radial-gradient(ellipse 60% 50% at 92% 0%, var(--night-sky-glow), transparent),
     radial-gradient(ellipse 50% 40% at 0% 100%, var(--night-sky-haze), transparent),
@@ -1153,12 +1145,6 @@ const NIGHT_SKY_CSS = `:root {
   background-position: center;
   background-size: contain;
   background-repeat: no-repeat;
-}
-[data-excalidraw-panel] canvas {
-  mix-blend-mode: multiply;
-}
-.dark [data-excalidraw-panel] canvas {
-  mix-blend-mode: screen;
 }`;
 
 export const NIGHT_SKY_THEME: ThemeDefinition = {

@@ -108,7 +108,7 @@ export class BoardService extends Context.Service<
 /** Boards belong to their thread. A project-shared board would change only this key. */
 const boardOwnerKey = (threadId: ThreadId): string => threadId;
 
-const DEFAULT_SETTINGS: BoardSettings = { viewBackgroundColor: "#ffffff" };
+const DEFAULT_SETTINGS: BoardSettings = { viewBackgroundColor: "#fffce8" };
 // Keep at most 16 MiB of serialized deltas per channel. Oversized deltas are
 // replaced with a revision so a subscriber can read the latest snapshot on demand.
 const SUBSCRIBER_BUFFER = 2;
@@ -517,7 +517,7 @@ const make = Effect.gen(function* () {
   const importScene: BoardService["Service"]["importScene"] = Effect.fn("BoardService.importScene")(
     function* ({ threadId, bytes, reveal }) {
       const scene = yield* Effect.try({
-        try: () => parseBoardImport(bytes),
+        try: () => parseBoardImport(bytes, DEFAULT_SETTINGS),
         catch: (cause) =>
           isBoardImportError(cause)
             ? cause

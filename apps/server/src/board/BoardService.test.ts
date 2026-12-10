@@ -171,7 +171,7 @@ layer("BoardService", (it) => {
         expect(yield* boards.get(threadId)).toMatchObject({
           elements: [],
           files: [],
-          settings: { viewBackgroundColor: "#ffffff" },
+          settings: { viewBackgroundColor: "#fffce8" },
         });
       }),
   );
@@ -217,6 +217,7 @@ layer("BoardService", (it) => {
       const second = yield* boards.create(otherThreadId);
       expect(second).toEqual(first);
       expect(first).toMatchObject({ threadId: otherThreadId, revision: 0, orderRevision: 0 });
+      expect((yield* boards.get(otherThreadId))?.settings.viewBackgroundColor).toBe("#fffce8");
       expect(yield* boards.create(missingThreadId).pipe(Effect.flip)).toMatchObject({
         _tag: "BoardNotFoundError",
       });
@@ -536,7 +537,7 @@ describe("BoardService subscriptions", () => {
         }));
         expect(Buffer.byteLength(text) * operations.length).toBeGreaterThan(8 * 1024 * 1024);
         yield* boards.apply({ actor: "session-a", batch: batch(board, "large", operations) });
-        const settings = { viewBackgroundColor: "#eeeeee" };
+        const settings = { viewBackgroundColor: "#ffffff" };
         yield* boards.apply({
           actor: "session-a",
           batch: batch(board, "settings", [], { settings }),
