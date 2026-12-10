@@ -65,7 +65,7 @@ export function BotKnowledge(props: {
   const settle = (result: Awaited<ReturnType<typeof remove>>) => {
     if (AsyncResult.isFailure(result)) {
       const cause = squashAtomCommandFailure(result);
-      setError(cause instanceof Error ? cause.message : gt("Could not save"));
+      setError(cause instanceof Error ? cause.message : gt`Could not save`);
       return false;
     }
     setError(null);
@@ -90,7 +90,7 @@ export function BotKnowledge(props: {
     if (text === "") return;
     const expiresOn = memoryExpiryDraft.trim() || null;
     if (expiresOn !== null && !isMemoryExpiryDate(expiresOn)) {
-      setError(gt("Enter a valid date as YYYY-MM-DD."));
+      setError(gt`Enter a valid date as YYYY-MM-DD.`);
       return;
     }
     const saved = settle(
@@ -128,27 +128,27 @@ export function BotKnowledge(props: {
   return (
     <>
       <View className="gap-3 border-t border-border-subtle pt-3">
-        <Text className="font-t3-medium text-xs text-foreground-muted">{gt("Memory")}</Text>
+        <Text className="font-t3-medium text-xs text-foreground-muted">{gt`Memory`}</Text>
         {(knowledge?.memories ?? []).map((memory) => (
           <View key={memory.id} className="flex-row items-start gap-3">
             <View className="min-w-0 flex-1 gap-1">
               <Text className="text-sm text-foreground">{memory.text}</Text>
               <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
                 <Text className="text-xs text-foreground-muted">
-                  {memory.source === "bot" ? gt("from chat") : gt("added")}
+                  {memory.source === "bot" ? gt`from chat` : gt`added`}
                 </Text>
                 {memory.expiresOn ? (
                   <Text className="text-xs text-foreground-muted">
-                    {gt("Until {date} (UTC)", { date: memory.expiresOn })}
+                    {gt`Until ${{ date: memory.expiresOn }} (UTC)`}
                   </Text>
                 ) : null}
                 {memory.contextStatus === "expired" ? (
                   <Text className="font-t3-medium text-xs text-foreground-muted">
-                    {gt("Expired")}
+                    {gt`Expired`}
                   </Text>
                 ) : memory.contextStatus === "omitted" ? (
                   <Text className="font-t3-medium text-xs text-foreground-muted">
-                    {gt("Outside context limit")}
+                    {gt`Outside context limit`}
                   </Text>
                 ) : null}
                 {memory.expiresOn && canSaveMemory ? (
@@ -169,9 +169,7 @@ export function BotKnowledge(props: {
                       )
                     }
                   >
-                    <Text className="font-t3-medium text-xs text-accent">
-                      {gt("Remove expiry")}
-                    </Text>
+                    <Text className="font-t3-medium text-xs text-accent">{gt`Remove expiry`}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -179,7 +177,7 @@ export function BotKnowledge(props: {
             {canDelete ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={gt("Forget")}
+                accessibilityLabel={gt`Forget`}
                 hitSlop={8}
                 onPress={async () =>
                   settle(
@@ -198,8 +196,8 @@ export function BotKnowledge(props: {
         {canSaveMemory ? (
           <View className="gap-2">
             <TextInput
-              accessibilityLabel={gt("Add something to remember")}
-              placeholder={gt("Add something to remember")}
+              accessibilityLabel={gt`Add something to remember`}
+              placeholder={gt`Add something to remember`}
               placeholderTextColorClassName="accent-foreground-muted"
               maxLength={BOT_MEMORY_MAX_LENGTH}
               returnKeyType="done"
@@ -210,10 +208,10 @@ export function BotKnowledge(props: {
             />
             {memoryDraft.trim() !== "" ? (
               <>
-                <Text className="text-xs text-foreground-muted">{gt("Until (optional, UTC)")}</Text>
+                <Text className="text-xs text-foreground-muted">{gt`Until (optional, UTC)`}</Text>
                 <TextInput
-                  accessibilityLabel={gt("Until (optional, UTC)")}
-                  placeholder={gt("YYYY-MM-DD")}
+                  accessibilityLabel={gt`Until (optional, UTC)`}
+                  placeholder={gt`YYYY-MM-DD`}
                   placeholderTextColorClassName="accent-foreground-muted"
                   autoCorrect={false}
                   maxLength={10}
@@ -228,7 +226,7 @@ export function BotKnowledge(props: {
                   className="min-h-10 items-end justify-center px-2"
                   onPress={() => void addMemory()}
                 >
-                  <Text className="font-t3-medium text-sm text-accent">{gt("Add memory")}</Text>
+                  <Text className="font-t3-medium text-sm text-accent">{gt`Add memory`}</Text>
                 </Pressable>
               </>
             ) : null}
@@ -237,11 +235,11 @@ export function BotKnowledge(props: {
       </View>
       <View className="gap-3 border-t border-border-subtle pt-3">
         <View className="flex-row items-center justify-between">
-          <Text className="font-t3-medium text-xs text-foreground-muted">{gt("Skills")}</Text>
+          <Text className="font-t3-medium text-xs text-foreground-muted">{gt`Skills`}</Text>
           {canSaveSkill ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={gt("Add skill")}
+              accessibilityLabel={gt`Add skill`}
               hitSlop={8}
               onPress={() => setSkillDraft({ name: "", description: "", instructions: "" })}
             >
@@ -250,14 +248,12 @@ export function BotKnowledge(props: {
           ) : null}
         </View>
         <Text className="text-xs text-foreground-muted">
-          {gt("To use a skill explicitly, start your message with {command}.", {
-            command: "/skill <name>",
-          })}
+          {gt`To use a skill explicitly, start your message with ${{ command: "/skill <name>" }}.`}
         </Text>
         {(knowledge?.skills ?? []).map((skill) => (
           <View key={skill.id} className="flex-row items-center gap-3">
             <ThemedSwitch
-              accessibilityLabel={gt("Use {skill}", { skill: skill.name })}
+              accessibilityLabel={gt`Use ${{ skill: skill.name }}`}
               value={skill.enabled}
               disabled={!canSaveSkill}
               onValueChange={(enabled) => void toggleSkill(skill, enabled)}
@@ -273,7 +269,7 @@ export function BotKnowledge(props: {
             {canDelete ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={gt("Delete {skill}", { skill: skill.name })}
+                accessibilityLabel={gt`Delete ${{ skill: skill.name }}`}
                 hitSlop={8}
                 onPress={async () =>
                   settle(
@@ -292,8 +288,8 @@ export function BotKnowledge(props: {
         {skillDraft === null || !canSaveSkill ? null : (
           <View className="gap-2">
             <TextInput
-              accessibilityLabel={gt("Skill name")}
-              placeholder={gt("Skill name")}
+              accessibilityLabel={gt`Skill name`}
+              placeholder={gt`Skill name`}
               placeholderTextColorClassName="accent-foreground-muted"
               maxLength={BOT_SKILL_NAME_MAX_LENGTH}
               value={skillDraft.name}
@@ -301,8 +297,8 @@ export function BotKnowledge(props: {
               className={FIELD_CLASS}
             />
             <TextInput
-              accessibilityLabel={gt("Skill description (optional)")}
-              placeholder={gt("Skill description (optional)")}
+              accessibilityLabel={gt`Skill description (optional)`}
+              placeholder={gt`Skill description (optional)`}
               placeholderTextColorClassName="accent-foreground-muted"
               maxLength={BOT_SKILL_DESCRIPTION_MAX_LENGTH}
               value={skillDraft.description}
@@ -311,8 +307,8 @@ export function BotKnowledge(props: {
             />
             <TextInput
               multiline
-              accessibilityLabel={gt("Skill instructions")}
-              placeholder={gt("When to use it and what to do")}
+              accessibilityLabel={gt`Skill instructions`}
+              placeholder={gt`When to use it and what to do`}
               placeholderTextColorClassName="accent-foreground-muted"
               maxLength={BOT_SKILL_MAX_LENGTH}
               value={skillDraft.instructions}
@@ -322,10 +318,10 @@ export function BotKnowledge(props: {
             />
             <View className="flex-row justify-end gap-5">
               <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setSkillDraft(null)}>
-                <Text className="text-base text-foreground-muted">{gt("Cancel")}</Text>
+                <Text className="text-base text-foreground-muted">{gt`Cancel`}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void addSkill()}>
-                <Text className="text-base text-primary-text">{gt("Add skill")}</Text>
+                <Text className="text-base text-primary-text">{gt`Add skill`}</Text>
               </Pressable>
             </View>
           </View>

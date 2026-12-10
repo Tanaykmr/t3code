@@ -79,7 +79,7 @@ export function BotMentionComposer(props: {
       {suggestions.length > 0 ? (
         <ul
           role="listbox"
-          aria-label={gt("Bots")}
+          aria-label={gt`Bots`}
           className="absolute bottom-full left-2 mb-1 w-64 rounded-lg border bg-popover p-1 shadow-md"
         >
           {suggestions.map((bot, index) => (
@@ -104,7 +104,7 @@ export function BotMentionComposer(props: {
         </ul>
       ) : null}
       {mentions.length > 0 ? (
-        <div className="mb-1.5 flex flex-wrap gap-1" aria-label={gt("Addressed to")}>
+        <div className="mb-1.5 flex flex-wrap gap-1" aria-label={gt`Addressed to`}>
           {mentions.map((mention) => (
             <span
               key={mention.botId}
@@ -156,7 +156,7 @@ export function BotMentionComposer(props: {
         <Button
           size="icon-xs"
           variant="ghost-muted"
-          aria-label={gt("Mention a bot")}
+          aria-label={gt`Mention a bot`}
           onClick={() => {
             const at = text.length > 0 && !/\s$/.test(text) ? `${text} @` : `${text}@`;
             setText(at);
@@ -168,7 +168,7 @@ export function BotMentionComposer(props: {
         </Button>
         <Button
           size="icon-sm"
-          aria-label={gt("Send")}
+          aria-label={gt`Send`}
           disabled={!canSend}
           onClick={() => void send()}
         >

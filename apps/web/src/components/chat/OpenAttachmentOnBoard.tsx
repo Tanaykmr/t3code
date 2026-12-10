@@ -38,7 +38,7 @@ function OpenBoardButton({
   });
   const [importing, setImporting] = useState(false);
   if (!canImport) return null;
-  const label = gt("Open on board");
+  const label = gt`Open on board`;
   const open = async () => {
     setImporting(true);
     const result = await importAttachment({ environmentId, input: { threadId, attachmentId } });
@@ -49,7 +49,7 @@ function OpenBoardButton({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not open on board"),
+          title: gt`Could not open on board`,
           description: thrownErrorMessage(squashAtomCommandFailure(result), m),
         }),
       );
@@ -57,7 +57,7 @@ function OpenBoardButton({
   };
   return (
     <SharedTooltipTrigger
-      label={gt("Open on board (replaces the current drawing)")}
+      label={gt`Open on board (replaces the current drawing)`}
       render={
         <Button
           size="icon-xs"

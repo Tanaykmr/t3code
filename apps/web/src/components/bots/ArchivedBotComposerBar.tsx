@@ -36,7 +36,7 @@ export function ArchivedBotComposerBar(props: {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
-        title: gt("Could not restore bot"),
+        title: gt`Could not restore bot`,
         description: String(squashAtomCommandFailure(result)),
       });
     }

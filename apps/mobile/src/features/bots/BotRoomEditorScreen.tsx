@@ -78,7 +78,7 @@ export function BotRoomEditorScreen({ route }: StaticScreenProps<BotRoomEditorPa
     setBusy(false);
     if (AsyncResult.isFailure(result)) {
       const cause = squashAtomCommandFailure(result);
-      setError(cause instanceof Error ? cause.message : gt("Could not update room"));
+      setError(cause instanceof Error ? cause.message : gt`Could not update room`);
       return;
     }
     navigation.goBack();
@@ -97,10 +97,8 @@ export function BotRoomEditorScreen({ route }: StaticScreenProps<BotRoomEditorPa
       avoidsKeyboard
       header={
         <SheetHeader
-          title={editing ? gt("Edit room") : gt("New room")}
-          subtitle={gt(
-            "Mention bots to choose who answers. A plain message goes to the default responder.",
-          )}
+          title={editing ? gt`Edit room` : gt`New room`}
+          subtitle={gt`Mention bots to choose who answers. A plain message goes to the default responder.`}
           onCancel={() => navigation.goBack()}
           dismissDisabled={busy}
         />
@@ -109,7 +107,7 @@ export function BotRoomEditorScreen({ route }: StaticScreenProps<BotRoomEditorPa
         <Button
           fullWidth
           tone="contrast"
-          label={editing ? gt("Save") : gt("Create room")}
+          label={editing ? gt`Save` : gt`Create room`}
           loading={busy}
           disabled={!canSave}
           onPress={() => void save()}
@@ -120,15 +118,15 @@ export function BotRoomEditorScreen({ route }: StaticScreenProps<BotRoomEditorPa
     >
       <View className="gap-4" pointerEvents={busy ? "none" : "auto"}>
         <TextInput
-          accessibilityLabel={gt("Name")}
-          placeholder={gt("Release room")}
+          accessibilityLabel={gt`Name`}
+          placeholder={gt`Release room`}
           placeholderTextColorClassName="accent-foreground-muted"
           autoFocus={editing === null}
           value={name}
           onChangeText={setName}
           className="min-h-12 rounded-[20px] bg-grouped-card px-4 text-base text-foreground"
         />
-        <ListSection title={gt("Members")}>
+        <ListSection title={gt`Members`}>
           {bots.map((bot, index) => (
             <ListChoiceRow
               key={bot.id}
@@ -140,10 +138,10 @@ export function BotRoomEditorScreen({ route }: StaticScreenProps<BotRoomEditorPa
           ))}
         </ListSection>
         {bots.length === 0 ? (
-          <Text className="text-sm text-foreground-muted">{gt("Create a bot first.")}</Text>
+          <Text className="text-sm text-foreground-muted">{gt`Create a bot first.`}</Text>
         ) : null}
         {members.length > 0 ? (
-          <ListSection title={gt("Default responder")}>
+          <ListSection title={gt`Default responder`}>
             {members.map((botId, index) => (
               <ListChoiceRow
                 key={botId}

@@ -9,5 +9,5 @@ export function RelativeTimeLabel({ timestamp }: { readonly timestamp: string | 
   if (timestamp === null) return null;
   const parts = formatRelativeTime(timestamp, Date.parse(`${nowMinute}:00.000Z`), resolve);
   if (parts === null) return null;
-  return parts.suffix === null ? resolve(msg("now", { $context: "relative time" })) : parts.value;
+  return parts.suffix === null ? resolve(msg({ context: "relative time" })`now`) : parts.value;
 }

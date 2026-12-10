@@ -79,29 +79,26 @@ export function BotRoutines(props: {
         cause instanceof Error
           ? cause.message
           : action === "toggle"
-            ? gt("Could not update task")
-            : gt("Could not run task"),
+            ? gt`Could not update task`
+            : gt`Could not run task`,
       );
     }
   };
 
   return (
     <View className="gap-3 border-t border-border-subtle pt-3">
-      <Text className="font-t3-medium text-xs text-foreground-muted">{gt("Routines")}</Text>
+      <Text className="font-t3-medium text-xs text-foreground-muted">{gt`Routines`}</Text>
       {routines.map((task) => {
         const schedule = describeSchedule(task, tasks.data?.timeZone, m, locale);
         const summary = !task.enabled
-          ? gt("{schedule} · Paused", { schedule })
+          ? gt`${{ schedule }} · Paused`
           : task.nextRunAt
-            ? gt("{schedule} · {nextRun}", {
-                schedule,
-                nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, m),
-              })
+            ? gt`${{ schedule }} · ${{ nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, m) }}`
             : schedule;
         return (
           <View key={task.id} className="flex-row items-center gap-3">
             <ThemedSwitch
-              accessibilityLabel={task.enabled ? gt("Pause") : gt("Resume")}
+              accessibilityLabel={task.enabled ? gt`Pause` : gt`Resume`}
               disabled={!canOperate || busyId === task.id}
               value={task.enabled}
               onValueChange={() => void act(task, "toggle")}
@@ -114,13 +111,13 @@ export function BotRoutines(props: {
                 {summary}
               </Text>
               {task.lastRunQuiet === true ? (
-                <Text className="text-xs text-foreground-muted">{gt("Last run was quiet")}</Text>
+                <Text className="text-xs text-foreground-muted">{gt`Last run was quiet`}</Text>
               ) : null}
             </View>
             {task.schedule.type === "webhook" ? null : (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={gt("Run {title} now", { title: task.title })}
+                accessibilityLabel={gt`Run ${{ title: task.title }} now`}
                 disabled={!canOperate || busyId === task.id}
                 hitSlop={8}
                 onPress={() => void act(task, "run")}

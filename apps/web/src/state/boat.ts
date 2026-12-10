@@ -166,7 +166,7 @@ async function waitForBoatGuest(
   const toastId = toastManager.add({
     type: "loading",
     timeout: 0,
-    title: m(msg("Waking {name}…", { name: server.displayName })),
+    title: m(msg`Waking ${{ name: server.displayName }}…`),
   });
   try {
     await wakeCoordinator.ensure({
@@ -215,7 +215,7 @@ async function waitForBoatGuest(
   } catch (error) {
     toastManager.add({
       type: "error",
-      title: m(msg("Could not wake {name}", { name: server.displayName })),
+      title: m(msg`Could not wake ${{ name: server.displayName }}`),
       description: isBoatWakeError(error)
         ? error.reason === "timeout"
           ? m(msg("The machine did not come online in time."))

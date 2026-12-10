@@ -2,24 +2,64 @@ import type { Messages } from "./en";
 
 export const ptBR: Messages = {
   layout: {
+    getProduct: "Obter {productName}",
+    defaultTitle: "{productName}",
     defaultDescription:
       "{productName}. O painel de controle open source para agentes de programação.",
+    socialImageAlt:
+      "{productName}: o painel de controle open source para agentes de programação, com Claude Code, Codex, OpenCode, Grok Build, Muse Code e Antigravity.",
     homeLabel: "Página inicial do {productName}",
-    getProduct: "Obter {productName}",
+    docs: "Docs",
+    download: "Baixar",
+    starsLabel: "Dê uma estrela ao T3 Code no GitHub, {stars} estrelas",
+    githubStars: "{stars} estrelas no GitHub",
     language: "Idioma",
     mitLicensed: "Licença MIT",
-    about: "Sobre o projeto",
+    iosApp: "App para iOS",
+    androidApp: "App para Android",
+    terms: "Termos",
+    privacy: "Privacidade",
+    security: "Segurança",
   },
   home: {
-    title: "{productName} | O painel de controle open source para agentes de programação",
-    heroTitle: "O painel de controle open source para agentes de código.",
     attribution: "Um fork independente do T3 Code.",
+    title: "{productName} | O painel de controle open source para agentes de programação",
+    description: "{productName}. O painel de controle open source para agentes de programação.",
+    heroTitle: ["O painel de controle", "open source para", "agentes de código."],
     heroSub:
-      "Orquestre Claude Code, Codex, Antigravity, OpenCode, Cursor e Grok em um só lugar. Use a sua própria assinatura. Faça um fork do projeto inteiro.",
+      "Orquestre Claude Code, Codex, Antigravity, OpenCode, Grok Build e Muse Code em um só lugar. Use a sua própria assinatura. Faça um fork do projeto inteiro.",
+    downloadForMac: "Baixar para macOS",
+    downloadForWindows: "Baixar para Windows",
+    downloadForLinux: "Baixar para Linux",
+    downloadForIos: "Baixar para iOS",
+    downloadForAndroid: "Baixar para Android",
+    sourceLink: "Roube nosso código (legalmente)",
+    alsoOnPhone: "Também no seu celular:",
+    screenshotAlt:
+      "T3 Code executando subagentes do Claude, Codex, Muse e Gemini em uma mesma thread",
+    endorsementsTitle: "Tolerado por mais de {users} devs",
+    endorsementsSub: "Alguns até tuitaram sobre isso.",
+    endorsementsLabel: "Depoimentos de desenvolvedores",
+    readPost: "Ler o post de {handle} no X",
     harnessTitle: "Traga sua própria assinatura",
     harnessBody:
-      "O {productName} não revende tokens. Conecte Claude Code, Codex, Antigravity, OpenCode, Cursor ou Grok com as credenciais que você já tem. Nós orquestramos, você mantém seu plano.",
+      "O {productName} não revende tokens. Conecte Claude Code, Codex, Antigravity, OpenCode, Grok Build ou Muse Code com as credenciais que você já tem. Nós orquestramos, você mantém seu plano.",
+    googleSignIn: "Login com Google",
+    harnessPoints: [
+      "Sem revenda de chaves. Sem limite de cota.",
+      "Troque de modelo no meio da thread.",
+      "Novos agentes toda semana.",
+    ],
+    gitVisualLabel:
+      "Ilustração do fluxo de Git no {productName}: revisar um diff, fazer commit e push das alterações e abrir um pull request.",
+    prReady: "Pronto",
+    prCommits: "3 commits",
+    viewDiff: "Ver diff",
+    openPullRequest: "Abrir pull request",
+    commitPush: "Commit e push",
     gitTitle: "Um botão para fazer commit, push e abrir um PR.",
+    gitBody:
+      "Cada thread de agente escreve no seu próprio branch. Quando estiver bom, um botão abre o PR no GitHub com título, descrição e changelog gerados. Sem malabarismo no terminal.",
     gitPoints: [
       "Títulos e descrições de PR gerados automaticamente",
       "Revisão do diff inline antes do push",
@@ -35,11 +75,36 @@ export const ptBR: Messages = {
         rest: "Hospede por conta própria ou distribua como sua.",
       },
     ],
+    stars: "{stars} estrelas",
+    forkOnGithub: "Fazer fork no GitHub",
     browseSource: "Ver o código",
+    ctaTitle: "Seus agentes merecem mais do que um terminal.",
+    ctaSub:
+      "O {productName} é gratuito, open source e rápido. Instale, conecte o provedor que você já paga para usar e coloque seus agentes para trabalhar.",
+    otherPlatforms: "Outras plataformas",
   },
   download: {
-    description:
+    forkDescription:
       "Compile {productName} a partir do código-fonte. Consulte o guia de desenvolvimento para configurar o ambiente e fazer a compilação.",
     developmentGuide: "Guia de desenvolvimento",
+    title: "Baixe o T3 Code para macOS, Windows e Linux | T3 Code",
+    description:
+      "Baixe o app oficial de desktop do T3 Code para macOS, Windows ou Linux, ou os apps para iOS e Android. t3.codes é o único site oficial de download.",
+    breadcrumb: "Baixar",
+    heading: "Baixar o T3 Code",
+    channelLabel: "Canal de versões",
+    stable: "Estável",
+    nightly: "Nightly",
+    intelNote: "Tem um Mac com Intel? {link}.",
+    intelLink: "Baixe a versão x64",
+    armNote: "Usa ARM? Baixe o {deb} ou o {appimage} para arm64.",
+    mobile: "Mobile",
+    iphoneIpad: "iPhone e iPad",
+    terminal: "Terminal",
+    tryOnce: "Ou experimente uma vez sem instalar:",
+    allBuilds: "Todas as versões estão na {link}",
+    releasesPage: "página de releases do GitHub",
+    builtAgo: "Compilado {age}",
+    releasesFallback: "Versões",
   },
 };

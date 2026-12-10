@@ -166,11 +166,11 @@ function BoardEditor(props: {
   const status = !online
     ? null
     : saveState === "saving"
-      ? gt("Saving…")
+      ? gt`Saving…`
       : saveState === "retrying"
-        ? gt("Not saved yet · retrying")
+        ? gt`Not saved yet · retrying`
         : saveState === "saved"
-          ? gt("Saved")
+          ? gt`Saved`
           : null;
 
   return (

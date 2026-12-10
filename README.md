@@ -8,7 +8,7 @@
 
 Talos is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code). It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-Talos runs the agents you already have set up and connected. Start a thread on your desktop, review the changes in its own worktree, and connect from your browser or phone.
+Talos runs the agents you already have set up and connected, including Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and [ACP](./docs/user/providers-acp.md) agents. Start a thread on your desktop, review the changes in its own worktree, and connect from your browser or phone.
 
 ## Run Talos
 
@@ -24,3 +24,12 @@ The fork preserves compatible CLI commands, connection protocols, and configurat
 The source is licensed under the [MIT License](./LICENSE). See the [upstream trademark policy](./TRADEMARK.md) for branding and attribution terms.
 
 Open fork-specific reports in [Talos issues](https://github.com/Tanaykmr/t3code/issues). For upstream contributions, read [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+## Documentation
+
+- [Local development and isolated native builds](./docs/tk-local-setup.md)
+- [Remote access from a phone or another machine](./docs/user/remote-access.md)
+- [Permission modes](./docs/user/permission-modes.md)
+- [Source control](./docs/user/source-control.md)
+- [Connect outside agents over MCP](./docs/user/outside-agents.md)
+- [FAQ](./docs/user/faq.md)

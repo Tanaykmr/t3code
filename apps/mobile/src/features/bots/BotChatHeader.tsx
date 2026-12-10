@@ -36,16 +36,16 @@ export function BotChatHeader(props: {
 
   const rename = () =>
     Dialog.prompt({
-      title: gt("Rename bot"),
+      title: gt`Rename bot`,
       initialValue: bot.name,
-      confirmText: gt("Rename", { $context: "verb, confirms renaming a thread" }),
+      confirmText: gt({ context: "verb, confirms renaming a thread" })`Rename`,
       onConfirm: async (value) => {
         const name = value.trim();
         if (name === bot.name) return;
         if (!isValidBotName(name)) {
           Dialog.alert(
-            gt("Could not rename bot"),
-            gt("Use letters, numbers, dots, dashes or underscores. No spaces."),
+            gt`Could not rename bot`,
+            gt`Use letters, numbers, dots, dashes or underscores. No spaces.`,
           );
           return;
         }
@@ -53,7 +53,7 @@ export function BotChatHeader(props: {
         if (AsyncResult.isFailure(result)) {
           const cause = squashAtomCommandFailure(result);
           Dialog.alert(
-            gt("Could not rename bot"),
+            gt`Could not rename bot`,
             cause instanceof Error ? cause.message : undefined,
           );
         }
@@ -71,19 +71,19 @@ export function BotChatHeader(props: {
           ? undefined
           : [
               {
-                title: gt("Bot actions"),
+                title: gt`Bot actions`,
                 icon: "ellipsis",
                 items: [
                   {
                     id: "rename",
-                    title: gt("Rename", { $context: "verb, confirms renaming a thread" }),
+                    title: gt({ context: "verb, confirms renaming a thread" })`Rename`,
                     icon: "square.and.pencil",
                     disabled: !canRename,
                     onPress: rename,
                   },
                   {
                     id: "settings",
-                    title: gt("Settings"),
+                    title: gt`Settings`,
                     icon: "gearshape",
                     onPress: () =>
                       navigation.navigate("BotOverview", { environmentId, botId: bot.id }),
@@ -91,8 +91,8 @@ export function BotChatHeader(props: {
                   {
                     id: "pin",
                     title: pinned
-                      ? gt("Unpin", { $context: "verb, thread action" })
-                      : gt("Pin", { $context: "verb, thread action" }),
+                      ? gt({ context: "verb, thread action" })`Unpin`
+                      : gt({ context: "verb, thread action" })`Pin`,
                     icon: pinned ? "pin.slash" : "pin",
                     disabled: !props.canOperate,
                     onPress: () => void (pinned ? unpinThread : pinThread)(thread),
@@ -101,7 +101,7 @@ export function BotChatHeader(props: {
                     ? [
                         {
                           id: "workspace",
-                          title: gt("Workspace"),
+                          title: gt`Workspace`,
                           icon: "folder",
                           items: props.workspaceItems,
                         },
@@ -109,7 +109,7 @@ export function BotChatHeader(props: {
                     : []),
                   {
                     id: "archive",
-                    title: gt("Archive", { $context: "verb, archives a thread" }),
+                    title: gt({ context: "verb, archives a thread" })`Archive`,
                     icon: "archivebox",
                     disabled: !canArchive,
                     onPress: async () => {
@@ -117,7 +117,7 @@ export function BotChatHeader(props: {
                       if (AsyncResult.isFailure(result)) {
                         const cause = squashAtomCommandFailure(result);
                         Dialog.alert(
-                          gt("Could not archive bot"),
+                          gt`Could not archive bot`,
                           cause instanceof Error ? cause.message : undefined,
                         );
                       }

@@ -37,11 +37,11 @@ export type BotRoomParams = {
 };
 
 const DELIVERY_LABEL = {
-  queued: msg("Queued", { $context: "bot delivery status" }),
-  accepted: msg("Working", { $context: "bot delivery status" }),
-  settled: msg("Replied", { $context: "bot delivery status" }),
-  blocked: msg("Blocked", { $context: "bot delivery status" }),
-  cancelled: msg("Stopped", { $context: "bot delivery status" }),
+  queued: msg({ context: "bot delivery status" })`Queued`,
+  accepted: msg({ context: "bot delivery status" })`Working`,
+  settled: msg({ context: "bot delivery status" })`Replied`,
+  blocked: msg({ context: "bot delivery status" })`Blocked`,
+  cancelled: msg({ context: "bot delivery status" })`Stopped`,
 } as const;
 
 const DELIVERY_REASON = {
@@ -53,7 +53,7 @@ const DELIVERY_REASON = {
   "Chat deleted": msg("Chat deleted"),
   "Needs more access than the sender has": msg("Needs more access than the sender has"),
   "The run failed": msg("The run failed"),
-  Stopped: msg("Stopped", { $context: "bot delivery status" }),
+  Stopped: msg({ context: "bot delivery status" })`Stopped`,
   "Could not deliver": msg("Could not deliver"),
 } as const;
 
@@ -126,21 +126,18 @@ export function BotRoomScreen({ route }: StaticScreenProps<BotRoomParams>) {
     setBusy(false);
     if (AsyncResult.isFailure(result)) {
       const cause = squashAtomCommandFailure(result);
-      setError(cause instanceof Error ? cause.message : gt("Could not update room"));
+      setError(cause instanceof Error ? cause.message : gt`Could not update room`);
     }
   };
 
   return (
     <KeyboardAvoidingView automaticOffset behavior="height" className="flex-1 bg-screen">
       <AppBar
-        title={room?.name ?? gt("Room")}
+        title={room?.name ?? gt`Room`}
         subtitle={
           room === null
             ? null
-            : gt("{members} · default {responder}", {
-                members: members.map((bot) => bot.name).join(", "),
-                responder: botById.get(room.defaultBotId)?.name ?? "",
-              })
+            : gt`${{ members: members.map((bot) => bot.name).join(", ") }} · default ${{ responder: botById.get(room.defaultBotId)?.name ?? "" }}`
         }
         onBack={() => navigation.goBack()}
         actions={
@@ -148,7 +145,7 @@ export function BotRoomScreen({ route }: StaticScreenProps<BotRoomParams>) {
             ? []
             : [
                 {
-                  accessibilityLabel: gt("Edit room"),
+                  accessibilityLabel: gt`Edit room`,
                   icon: "square.and.pencil",
                   disabled: busy,
                   onPress: () =>
@@ -158,7 +155,7 @@ export function BotRoomScreen({ route }: StaticScreenProps<BotRoomParams>) {
                     }),
                 },
                 {
-                  accessibilityLabel: archived ? gt("Restore room") : gt("Archive room"),
+                  accessibilityLabel: archived ? gt`Restore room` : gt`Archive room`,
                   icon: archived ? "tray.and.arrow.up" : "tray.and.arrow.down",
                   disabled: busy,
                   onPress: () => void setArchived(!archived),
@@ -177,7 +174,7 @@ export function BotRoomScreen({ route }: StaticScreenProps<BotRoomParams>) {
         >
           {channel !== null && channel.messages.length === 0 ? (
             <Text className="py-10 text-center text-sm text-foreground-muted">
-              {gt("Mention bots with @ to choose who answers.")}
+              {gt`Mention bots with @ to choose who answers.`}
             </Text>
           ) : null}
           {(channel?.messages ?? []).map((message) => (
@@ -186,7 +183,7 @@ export function BotRoomScreen({ route }: StaticScreenProps<BotRoomParams>) {
               message={message}
               sender={message.sender.kind === "bot" ? botById.get(message.sender.botId) : undefined}
               deliveries={byMessage.get(message.id) ?? []}
-              botName={(botId) => botById.get(botId)?.name ?? gt("Bot")}
+              botName={(botId) => botById.get(botId)?.name ?? gt`Bot`}
               onOpenSeat={openSeat}
             />
           ))}
@@ -200,12 +197,12 @@ export function BotRoomScreen({ route }: StaticScreenProps<BotRoomParams>) {
       <View className="absolute inset-x-4 bottom-0" style={{ paddingBottom: bottomInset }}>
         {archived ? (
           <Text className="pb-2 text-center text-xs text-foreground-muted">
-            {gt("This room is archived. Restore it to post again.")}
+            {gt`This room is archived. Restore it to post again.`}
           </Text>
         ) : (
           <RoomComposer
             bots={members}
-            placeholder={gt("Message {room}", { room: room?.name ?? "" })}
+            placeholder={gt`Message ${{ room: room?.name ?? "" }}`}
             disabled={room === null || !canPost}
             onLayoutHeight={setComposerHeight}
             onSend={async (text, mentions, messageId) => {
@@ -217,7 +214,7 @@ export function BotRoomScreen({ route }: StaticScreenProps<BotRoomParams>) {
               });
               if (AsyncResult.isFailure(result)) {
                 const cause = squashAtomCommandFailure(result);
-                setError(cause instanceof Error ? cause.message : gt("Could not send"));
+                setError(cause instanceof Error ? cause.message : gt`Could not send`);
                 return false;
               }
               return true;
@@ -246,7 +243,7 @@ function RoomMessage(props: {
           <BotGlyph glyph={props.sender.avatar} size={16} colorClassName="accent-icon-muted" />
         ) : null}
         <Text className="font-t3-medium text-sm text-foreground">
-          {message.sender.kind === "bot" ? (props.sender?.name ?? gt("Bot")) : gt("You")}
+          {message.sender.kind === "bot" ? (props.sender?.name ?? gt`Bot`) : gt`You`}
         </Text>
       </View>
       <Text selectable className="text-base leading-normal text-foreground">
@@ -341,7 +338,7 @@ function RoomComposer(props: {
             <Pressable
               key={bot.id}
               accessibilityRole="button"
-              accessibilityLabel={gt("Mention {name}", { name: bot.name })}
+              accessibilityLabel={gt`Mention ${{ name: bot.name }}`}
               className="flex-row items-center gap-2 rounded-xl px-3 py-2.5 active:bg-subtle"
               onPress={() => pick(bot)}
             >
@@ -357,7 +354,7 @@ function RoomComposer(props: {
       <GlassSurface chrome="none" className="gap-1 p-1">
         {mentions.length > 0 ? (
           <View
-            accessibilityLabel={gt("Addressed to")}
+            accessibilityLabel={gt`Addressed to`}
             className="flex-row flex-wrap gap-1 px-3 pt-2"
           >
             {mentions.map((mention) => (
@@ -390,7 +387,7 @@ function RoomComposer(props: {
           />
           <View>
             <Button
-              label={gt("Send")}
+              label={gt`Send`}
               tone="contrast"
               disabled={props.disabled || sending || text.trim() === ""}
               onPress={() => void send()}

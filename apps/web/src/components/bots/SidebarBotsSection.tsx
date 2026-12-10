@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { connectionCatalogDisplayUrl } from "@t3tools/client-runtime/connection";
 import { type EnvironmentBot, botActivity } from "@t3tools/client-runtime/state/bots";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import { type ThreadFamilyRead, threadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -14,7 +15,7 @@ import {
   PlayIcon,
   PlusIcon,
 } from "lucide-react";
-import { T, useGT } from "gt-react";
+import { part, plural, T, useGT } from "gt-react";
 import { memo, useEffect, useId, useState } from "react";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
@@ -42,7 +43,6 @@ import {
   botThreadParents,
   indexBotThreads,
 } from "./sidebarBotThreads";
-import { resolveSidebarThreadStatus } from "../Sidebar.logic";
 import { RelativeTimeLabel } from "../sidebar/RelativeTimeLabel";
 
 const BOTS_ROW = "section:bots";
@@ -106,7 +106,7 @@ export function SidebarBotsSection(props: { readonly routeThreadKey: string | nu
   };
   if (environmentIds.length === 0) return null;
   return (
-    <section aria-label={gt("Bots")} className="mb-2" ref={attachBotsTree}>
+    <section aria-label={gt`Bots`} className="mb-2" ref={attachBotsTree}>
       <div className="group/bots-header relative flex h-8 items-center">
         <button
           type="button"
@@ -140,7 +140,7 @@ export function SidebarBotsSection(props: { readonly routeThreadKey: string | nu
                 onClick={() => setArchivedOpen(!archivedOpen)}
                 className="flex h-7 w-full items-center gap-1.5 rounded-md px-(--sidebar-row-content-inset) text-left text-xs text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                {gt("Archived · {count}", { count: String(archived.length) })}
+                {gt`Archived · ${{ count: String(archived.length) }}`}
               </button>
             </li>
           ) : null}
@@ -171,6 +171,7 @@ function SidebarRooms(props: { readonly environmentIds: ReadonlyArray<Environmen
         {[...shown, ...rooms.filter((entry) => entry.room.archivedAt !== null)].map((entry) => {
           const href = `/rooms/${entry.environmentId}/${entry.room.id}`;
           const isActive = pathname === href;
+          const count = entry.room.memberBotIds.length;
           return (
             <li key={href} className="list-none">
               <Link
@@ -194,10 +195,11 @@ function SidebarRooms(props: { readonly environmentIds: ReadonlyArray<Environmen
                 <span className="min-w-0 flex-1 truncate">{entry.room.name}</span>
                 <span className="shrink-0 text-xs text-sidebar-muted-foreground">
                   {entry.room.archivedAt !== null
-                    ? gt("Archived")
-                    : gt("{count, plural, one {{count} bot} other {{count} bots}}", {
-                        count: entry.room.memberBotIds.length,
-                      })}
+                    ? gt`Archived`
+                    : gt`${plural(
+                        { count },
+                        { one: part`${{ count }} bot`, other: part`${{ count }} bots` },
+                      )}`}
                 </span>
               </Link>
             </li>
@@ -228,7 +230,7 @@ function NewBotResourceButton(props: {
   const { entries } = useAtomValue(environmentCatalog.catalogValueAtom);
   const { kind, environmentIds } = props;
   const writable = useAtomValue(creationEnvironmentIdsAtom(environmentIds))[kind];
-  const label = kind === "bot" ? gt("New bot") : gt("New room");
+  const label = kind === "bot" ? gt`New bot` : gt`New room`;
   const openEditor = kind === "bot" ? openBotEditor : openBotRoomEditor;
   const canCreate = writable.length > 0;
   if (kind === "bot" && !canCreate) return null;
@@ -347,14 +349,14 @@ const SidebarBotRow = memo(function SidebarBotRow(props: {
               )}
             >
               <span className="sr-only">
-                {activity === "unread" ? gt(", unread reply") : gt(", working")}
+                {activity === "unread" ? gt`, unread reply` : gt`, working`}
               </span>
             </span>
           )}
         </Link>
         <button
           type="button"
-          aria-label={gt("Threads started by {name}", { name: bot.name })}
+          aria-label={gt`Threads started by ${{ name: bot.name }}`}
           aria-expanded={expanded}
           aria-controls={expanded ? listId : undefined}
           data-sidebar-action-for={rowId}
@@ -400,7 +402,7 @@ function SidebarBotThreadList(props: {
     >
       {!failed && props.threads.length === 0 ? (
         <li className="px-2 py-1 text-xs text-sidebar-muted-foreground">
-          {loading ? gt("Loading…") : gt("No delegated threads yet.")}
+          {loading ? gt`Loading…` : gt`No delegated threads yet.`}
         </li>
       ) : null}
       {(showAll ? props.threads : props.threads.slice(0, BOT_THREAD_PREVIEW_COUNT)).map((item) => (
@@ -420,7 +422,7 @@ function SidebarBotThreadList(props: {
             onClick={() => setShowAll((value) => !value)}
             className="w-full rounded-md px-2 py-1 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            {showAll ? gt("Show less") : gt("Show {count} more", { count: hiddenCount })}
+            {showAll ? gt`Show less` : gt`Show ${{ count: hiddenCount }} more`}
           </button>
         </li>
       ) : null}
@@ -451,7 +453,7 @@ function SidebarBotThreadLink(props: {
   const ref = scopeThreadRef(thread.environmentId, thread.id);
   const threadKey = scopedThreadKey(ref);
   const isActive = props.routeThreadKey === threadKey;
-  const status = resolveSidebarThreadStatus(thread);
+  const status = resolveThreadListStatus(thread);
   const running = status === "working" || status === "preparing";
   const waiting =
     status === "input" ||
@@ -460,20 +462,27 @@ function SidebarBotThreadLink(props: {
     (status === "waiting" &&
       (thread.blockedOnThreadWait === true || thread.pendingBackgroundTasks.length > 0));
   const failed = status === "failed" || status === "limited";
+  const disconnected = status === "offline" || status === "connecting" || status === "reconnecting";
   const StatusIcon = running
     ? PlayIcon
-    : waiting
+    : waiting || disconnected
       ? Clock3Icon
       : failed
         ? CircleAlertIcon
         : CheckIcon;
   const statusLabel = running
-    ? gt("Running")
+    ? gt`Running`
     : waiting
-      ? gt("Waiting")
+      ? gt`Waiting`
       : failed
-        ? gt("Failed")
-        : gt("Done");
+        ? gt`Failed`
+        : status === "offline"
+          ? gt`Offline`
+          : status === "connecting"
+            ? gt`Connecting…`
+            : status === "reconnecting"
+              ? gt`Reconnecting…`
+              : gt`Done`;
   const unread = !isActive && botActivity(thread) === "unread";
   return (
     <li>
@@ -517,7 +526,7 @@ function SidebarBotThreadLink(props: {
         <span className="min-w-0 flex-1 truncate">{thread.title}</span>
         {unread ? (
           <span className="size-1.5 shrink-0 rounded-full bg-primary">
-            <span className="sr-only">{gt("Unread")}</span>
+            <span className="sr-only">{gt`Unread`}</span>
           </span>
         ) : null}
         <span className="shrink-0 tabular-nums text-sidebar-muted-foreground">

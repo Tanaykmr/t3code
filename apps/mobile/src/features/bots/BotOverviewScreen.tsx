@@ -107,20 +107,20 @@ export function BotOverviewScreen({ route }: StaticScreenProps<BotOverviewParams
         cause instanceof Error
           ? cause.message
           : archived
-            ? gt("Could not restore bot")
-            : gt("Could not archive bot"),
+            ? gt`Could not restore bot`
+            : gt`Could not archive bot`,
       );
     }
   };
 
   return (
     <FitSheet
-      header={<SheetHeader title={gt("Overview")} onCancel={() => navigation.goBack()} />}
+      header={<SheetHeader title={gt`Overview`} onCancel={() => navigation.goBack()} />}
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24 }}
     >
       {bot === null ? (
         <Text className="py-6 text-center text-sm text-foreground-muted">
-          {gt("This bot is no longer available.")}
+          {gt`This bot is no longer available.`}
         </Text>
       ) : (
         <View className="gap-3">
@@ -138,7 +138,7 @@ export function BotOverviewScreen({ route }: StaticScreenProps<BotOverviewParams
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={gt("Edit {name}", { name: bot.name })}
+              accessibilityLabel={gt`Edit ${{ name: bot.name }}`}
               disabled={!canEdit}
               hitSlop={8}
               onPress={() =>
@@ -148,7 +148,7 @@ export function BotOverviewScreen({ route }: StaticScreenProps<BotOverviewParams
                 })
               }
             >
-              <Text className="text-base text-primary-text">{gt("Edit")}</Text>
+              <Text className="text-base text-primary-text">{gt`Edit`}</Text>
             </Pressable>
           </View>
           {bot.persona.trim() === "" ? null : (
@@ -156,21 +156,21 @@ export function BotOverviewScreen({ route }: StaticScreenProps<BotOverviewParams
           )}
           {archived ? (
             <Text className="text-sm text-foreground-muted">
-              {gt("Archived. Restore it to chat again.")}
+              {gt`Archived. Restore it to chat again.`}
             </Text>
           ) : null}
           <View>
-            <OverviewRow icon="folder" label={gt("Home project")} detail={project?.title ?? ""} />
+            <OverviewRow icon="folder" label={gt`Home project`} detail={project?.title ?? ""} />
             {workTargets === "" ? null : (
               <OverviewRow
                 icon="arrow.triangle.branch"
-                label={gt("Work targets")}
+                label={gt`Work targets`}
                 detail={workTargets}
               />
             )}
             <OverviewRow
               icon={archived ? "tray.and.arrow.up" : "tray.and.arrow.down"}
-              label={archived ? gt("Restore bot") : gt("Archive bot")}
+              label={archived ? gt`Restore bot` : gt`Archive bot`}
               disabled={busy || !canToggleArchive}
               onPress={() => void toggleArchive()}
             />
@@ -192,11 +192,11 @@ export function BotOverviewScreen({ route }: StaticScreenProps<BotOverviewParams
 const BOT_MESSAGE_ROWS = 5;
 
 const DELIVERY_STATUS_LABEL = {
-  queued: msg("Queued", { $context: "bot delivery status" }),
-  accepted: msg("Working", { $context: "bot delivery status" }),
-  settled: msg("Delivered", { $context: "bot delivery status" }),
-  blocked: msg("Blocked", { $context: "bot delivery status" }),
-  cancelled: msg("Stopped", { $context: "bot delivery status" }),
+  queued: msg({ context: "bot delivery status" })`Queued`,
+  accepted: msg({ context: "bot delivery status" })`Working`,
+  settled: msg({ context: "bot delivery status" })`Delivered`,
+  blocked: msg({ context: "bot delivery status" })`Blocked`,
+  cancelled: msg({ context: "bot delivery status" })`Stopped`,
 } as const;
 
 /** Messages this bot exchanged with other bots, and hand-offs out of its chat, newest first. */
@@ -218,19 +218,17 @@ function BotMessages(props: { readonly environmentId: EnvironmentId; readonly bo
   if (rows.length === 0) return null;
   return (
     <View className="gap-3 border-t border-border-subtle pt-3">
-      <Text className="font-t3-medium text-xs text-foreground-muted">{gt("Bot messages")}</Text>
+      <Text className="font-t3-medium text-xs text-foreground-muted">{gt`Bot messages`}</Text>
       {rows.map((message) => {
         const from =
-          message.sender.kind === "bot"
-            ? (names.get(message.sender.botId) ?? gt("Bot"))
-            : gt("You");
+          message.sender.kind === "bot" ? (names.get(message.sender.botId) ?? gt`Bot`) : gt`You`;
         const deliveries = byMessage.get(message.id) ?? [];
-        const to = deliveries.map((d) => names.get(d.targetBotId) ?? gt("Bot")).join(", ");
+        const to = deliveries.map((d) => names.get(d.targetBotId) ?? gt`Bot`).join(", ");
         const status = deliveries[0]?.status;
         return (
           <View key={message.id} className="gap-0.5">
             <Text className="text-xs text-foreground-muted">
-              {(to === "" ? from : gt("{from} to {to}", { from, to })) +
+              {(to === "" ? from : gt`${{ from }} to ${{ to }}`) +
                 (status === undefined ? "" : ` · ${m(DELIVERY_STATUS_LABEL[status])}`)}
             </Text>
             <Text className="text-sm text-foreground" numberOfLines={2}>

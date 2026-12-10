@@ -40,7 +40,7 @@ export function AndroidBotsPane() {
     <>
       <AppBar
         embedded
-        title={gt("Bots")}
+        title={gt`Bots`}
         hideBottomBorder
         actions={
           showActions && createBot.onPress !== undefined
@@ -59,7 +59,7 @@ export function AndroidBotsPane() {
             ? {
                 value: tab.query,
                 onChangeText: (query) => workspace.dispatch({ type: "query", tab: "bots", query }),
-                placeholder: gt("Search bots"),
+                placeholder: gt`Search bots`,
                 active: searching,
                 onOpen: openSearch,
                 onClose: closeSearch,

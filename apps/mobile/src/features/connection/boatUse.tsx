@@ -245,9 +245,7 @@ function wakeBoatGuest(environmentId: EnvironmentId, options?: BoatUseOptions): 
         if (isAppActive() && options?.canWake?.() !== false) {
           Dialog.alert(
             m(
-              msg("Could not wake {name}", {
-                name: guest?.server.displayName ?? environment?.entry.target.label ?? environmentId,
-              }),
+              msg`Could not wake ${{ name: guest?.server.displayName ?? environment?.entry.target.label ?? environmentId }}`,
             ),
             m(msg("Check that the Boat controller is connected, then try again.")),
           );
@@ -301,7 +299,5 @@ export function useBoatWakeLabel(environmentId: EnvironmentId | null) {
   if (!pending || environmentId === null) return null;
   const guest = appAtomRegistry.get(boatInventoryAtom).guests.get(environmentId);
   const environment = appAtomRegistry.get(environmentPresentations.presentationAtom(environmentId));
-  return gt("Waking {name}…", {
-    name: guest?.server.displayName ?? environment?.entry.target.label ?? environmentId,
-  });
+  return gt`Waking ${{ name: guest?.server.displayName ?? environment?.entry.target.label ?? environmentId }}…`;
 }

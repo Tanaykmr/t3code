@@ -1,0 +1,5 @@
+---
+import { UPSTREAM_SITE_URL } from "../lib/site";
+
+return Astro.redirect(new URL(Astro.url.pathname, UPSTREAM_SITE_URL).href, 302);
+---

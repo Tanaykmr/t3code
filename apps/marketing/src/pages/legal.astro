@@ -1,15 +1,21 @@
 ---
 import { LICENSE_URL, PRODUCT_NAME, TRADEMARK_POLICY_URL } from "@t3tools/shared/productBrand";
 import Layout from "../layouts/Layout.astro";
-import { UPSTREAM_REPOSITORY_URL } from "../lib/site";
+import { UPSTREAM_REPOSITORY_URL, UPSTREAM_SITE_URL } from "../lib/site";
 
 const description = `${PRODUCT_NAME} is an independent fork of T3 Code.`;
 ---
 
 <Layout title={`About ${PRODUCT_NAME}`} description={description}>
-  <article class="shell prose">
-    <h1>About {PRODUCT_NAME}</h1>
+  <article class="container legal-about">
+    <h1 class="display">About {PRODUCT_NAME}</h1>
     <p>{PRODUCT_NAME} is an independent fork of <a href={UPSTREAM_REPOSITORY_URL}>T3 Code (upstream)</a>. It is not affiliated with T3 Tools, Inc.</p>
     <p>The source code is available under the <a href={LICENSE_URL}>MIT License</a>, with upstream copyright notices preserved. T3 Code and related marks belong to T3 Tools, Inc.; see the <a href={TRADEMARK_POLICY_URL}>upstream trademark policy</a>.</p>
+    <p>The upstream <a href={`${UPSTREAM_SITE_URL}/privacy-policy`}>privacy policy</a>, <a href={`${UPSTREAM_SITE_URL}/security-policy`}>security policy</a>, and <a href={`${UPSTREAM_SITE_URL}/terms-of-service`}>terms of service</a> describe services operated by T3 Tools, Inc., not Talos.</p>
   </article>
 </Layout>
+
+<style>
+  .legal-about { max-width: 760px; padding-block: 5rem; }
+  .legal-about p { margin-block: 1rem; }
+</style>

@@ -152,7 +152,7 @@ function BotRoomDialog({ request }: { readonly request: RoomRequest }) {
                   id={`${id}-name`}
                   autoFocus
                   required
-                  placeholder={gt("Release room")}
+                  placeholder={gt`Release room`}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                 />
@@ -186,7 +186,7 @@ function BotRoomDialog({ request }: { readonly request: RoomRequest }) {
                   onValueChange={(value) => setDefaultBotId(value)}
                 >
                   <SelectTrigger id={`${id}-default`} className="min-w-0">
-                    <SelectValue placeholder={gt("Choose members first")} />
+                    <SelectValue placeholder={gt`Choose members first`} />
                   </SelectTrigger>
                   <SelectPopup>
                     {bots

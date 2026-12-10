@@ -23,10 +23,7 @@ export function useBoatConnect() {
   const connect = useAtomCommand(connectPairingCode, { reportFailure: false });
   return async (row: BoatRow) => {
     const failed = (error: unknown) =>
-      Dialog.alert(
-        gt("Could not connect to {name}", { name: row.server.displayName }),
-        String(error),
-      );
+      Dialog.alert(gt`Could not connect to ${{ name: row.server.displayName }}`, String(error));
     const paired = await pair({
       environmentId: row.controllerEnvironmentId,
       input: { managedId: row.server.managedId },
