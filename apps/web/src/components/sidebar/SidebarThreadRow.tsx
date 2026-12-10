@@ -79,7 +79,6 @@ import { useRightPanelStore } from "../../rightPanelStore";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { useUiStateStore } from "../../uiStateStore";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
-import { useNowMinute } from "../../hooks/useNowMinute";
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
 import { useSidebarLinkedIssueState } from "../../state/issues";
@@ -90,7 +89,7 @@ import {
   useEnvironmentScope,
   useEnvironmentScopeDenied,
 } from "../../state/session";
-import { formatRelativeTime, parseTimestampDate } from "../../timestampFormat";
+import { parseTimestampDate } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
@@ -144,6 +143,7 @@ import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
+import { RelativeTimeLabel } from "./RelativeTimeLabel";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -159,12 +159,6 @@ export type SidebarProviderEntry = Pick<
   | "acpRegistryIconUrl"
   | "models"
 >;
-function compactSidebarTimeLabel(timestamp: string, nowMs: number, resolve: MessageResolver) {
-  const parts = formatRelativeTime(timestamp, nowMs, resolve);
-  if (parts === null) return "";
-  return parts.suffix === null ? resolve(msg("now", { $context: "relative time" })) : parts.value;
-}
-
 function PendingSyncLabel() {
   return (
     <SharedTooltipTrigger
@@ -178,16 +172,6 @@ function PendingSyncLabel() {
       <T>Pending</T>
     </SharedTooltipTrigger>
   );
-}
-
-// Subscribes to the minute tick itself, so only the label re-renders each
-// minute. The minute is passed as the clock so it is the formatter's input.
-function RelativeTimeLabel(props: { timestamp: string | null }) {
-  const nowMinute = useNowMinute();
-  const m = useMessages();
-  return props.timestamp === null
-    ? null
-    : compactSidebarTimeLabel(props.timestamp, Date.parse(`${nowMinute}:00.000Z`), m);
 }
 
 export function JumpHintBadge(props: { label: string }) {

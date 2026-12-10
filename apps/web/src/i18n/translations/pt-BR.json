@@ -13437,5 +13437,9 @@
   "b99bae1587a83271": "Nova máquina Boat",
   "cc6bbdb04e0b2428": "Reativando…",
   "6fa62850e7842442": "Último estado conhecido",
-  "68591ec4329beddf": "Quando {product} se conectar à máquina, adicione este projeto para continuar trabalhando no rascunho."
+  "68591ec4329beddf": "Quando {product} se conectar à máquina, adicione este projeto para continuar trabalhando no rascunho.",
+  "6adee6c96c1d5db7": "Conversas iniciadas por {name}",
+  "f95b0368abc61fcc": "Ainda não há conversas delegadas.",
+  "47c191801087bbbe": "Não lida",
+  "cc496a89a646cd38": "Tentar carregar as conversas delegadas novamente"
 }

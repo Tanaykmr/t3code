@@ -13425,5 +13425,9 @@
   "b99bae1587a83271": "Nueva máquina Boat",
   "cc6bbdb04e0b2428": "Reactivando…",
   "6fa62850e7842442": "Último estado conocido",
-  "68591ec4329beddf": "Cuando {product} se conecte a la máquina, añade este proyecto para seguir trabajando en el borrador."
+  "68591ec4329beddf": "Cuando {product} se conecte a la máquina, añade este proyecto para seguir trabajando en el borrador.",
+  "6adee6c96c1d5db7": "Hilos iniciados por {name}",
+  "f95b0368abc61fcc": "Aún no hay hilos delegados.",
+  "47c191801087bbbe": "Sin leer",
+  "cc496a89a646cd38": "Volver a cargar los hilos delegados"
 }

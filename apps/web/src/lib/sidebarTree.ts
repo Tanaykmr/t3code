@@ -81,7 +81,15 @@ export function installSidebarTree(root: HTMLElement, rootRowId?: string) {
     focusedIndex = visibleRows().indexOf(row);
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    const row = event.target;
+    const element = event.target;
+    const row =
+      element instanceof HTMLElement
+        ? element.matches(ROW)
+          ? element
+          : element.matches("[data-sidebar-action-for][aria-expanded]")
+            ? ownerRow(element)
+            : null
+        : null;
     if (
       !event.defaultPrevented &&
       !event.isComposing &&
@@ -89,8 +97,8 @@ export function installSidebarTree(root: HTMLElement, rootRowId?: string) {
       !event.ctrlKey &&
       !event.metaKey &&
       (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) &&
-      row instanceof HTMLElement &&
-      row.matches(ROW)
+      row === element &&
+      row instanceof HTMLElement
     ) {
       event.preventDefault();
       event.stopPropagation();
@@ -106,7 +114,11 @@ export function installSidebarTree(root: HTMLElement, rootRowId?: string) {
       event.shiftKey
     )
       return;
-    if (!(row instanceof HTMLElement) || !row.matches(ROW)) return;
+    if (!(row instanceof HTMLElement)) return;
+    const branchToggle = () =>
+      root.querySelector<HTMLElement>(
+        `[data-sidebar-action-for="${CSS.escape(row.dataset.sidebarRow ?? "")}"][aria-expanded]`,
+      ) ?? row;
     const rows = visibleRows();
     const index = rows.indexOf(row);
     if (index < 0) return;
@@ -124,14 +136,18 @@ export function installSidebarTree(root: HTMLElement, rootRowId?: string) {
       case "End":
         target = rows.at(-1);
         break;
-      case "ArrowRight":
-        if (row.getAttribute("aria-expanded") === "false") row.click();
+      case "ArrowRight": {
+        const toggle = branchToggle();
+        if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
         else target = rows.find((candidate) => parentOf(candidate) === row.dataset.sidebarRow);
         break;
-      case "ArrowLeft":
-        if (row.getAttribute("aria-expanded") === "true") row.click();
+      }
+      case "ArrowLeft": {
+        const toggle = branchToggle();
+        if (toggle.getAttribute("aria-expanded") === "true") toggle.click();
         else target = rows.find((candidate) => candidate.dataset.sidebarRow === parentOf(row));
         break;
+      }
       // Row handlers own Enter, Space, F2 rename, and the context menu.
       default:
         return;

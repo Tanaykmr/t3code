@@ -13437,5 +13437,9 @@
   "b99bae1587a83271": "Ny Boat-maskin",
   "cc6bbdb04e0b2428": "Väcker…",
   "6fa62850e7842442": "Senast kända status",
-  "68591ec4329beddf": "När {product} har anslutit till maskinen lägger du till projektet för att fortsätta arbeta med utkastet."
+  "68591ec4329beddf": "När {product} har anslutit till maskinen lägger du till projektet för att fortsätta arbeta med utkastet.",
+  "6adee6c96c1d5db7": "Trådar som {name} har startat",
+  "f95b0368abc61fcc": "Inga delegerade trådar än.",
+  "47c191801087bbbe": "Oläst",
+  "cc496a89a646cd38": "Försök läsa in delegerade trådar igen"
 }
