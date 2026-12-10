@@ -28,7 +28,7 @@ const invalidScene = () =>
 export const sceneTooLarge = () =>
   new BoardImportError({ message: "The Excalidraw file exceeds the 32 MiB import limit." });
 
-export function parseBoardImport(bytes: Uint8Array) {
+export function parseBoardImport(bytes: Uint8Array, defaults: BoardSettings) {
   if (bytes.byteLength > BOARD_IMPORT_MAX_BYTES) throw sceneTooLarge();
   let scene: unknown;
   try {
@@ -98,7 +98,9 @@ export function parseBoardImport(bytes: Uint8Array) {
       throw new BoardImportError({ message: "The scene is missing an embedded Excalidraw image." });
     }
   }
-  const settings = { viewBackgroundColor: scene.appState?.viewBackgroundColor ?? "#ffffff" };
+  const settings = {
+    viewBackgroundColor: scene.appState?.viewBackgroundColor ?? defaults.viewBackgroundColor,
+  };
   if (!isSettings(settings)) throw invalidScene();
   return { elements, files, settings };
 }
