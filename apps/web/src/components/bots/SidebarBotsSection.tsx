@@ -16,7 +16,7 @@ import {
   PlusIcon,
 } from "lucide-react";
 import { part, plural, T, useGT } from "gt-react";
-import { memo, useEffect, useId, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
@@ -31,6 +31,7 @@ import { serverEnvironment } from "../../state/server";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -307,15 +308,13 @@ const SidebarBotRow = memo(function SidebarBotRow(props: {
   const activity = botActivity(shell);
   const isActive = props.routeThreadKey === scopedThreadKey(ref);
   const rowId = `bot:${props.botKey}`;
-  const listId = useId();
   const [expanded, setExpanded] = useLocalStorage(
     `t3code:sidebar-bot-threads-expanded:${props.botKey}`,
     false,
     Schema.Boolean,
   );
-  const toggle = () => setExpanded((open) => !open);
   return (
-    <li className="list-none">
+    <Collapsible open={expanded} onOpenChange={setExpanded} render={<li className="list-none" />}>
       <div className="relative">
         <Link
           to="/$environmentId/$threadId"
@@ -354,33 +353,23 @@ const SidebarBotRow = memo(function SidebarBotRow(props: {
             </span>
           )}
         </Link>
-        <button
-          type="button"
+        <CollapsibleTrigger
           aria-label={gt`Threads started by ${{ name: bot.name }}`}
-          aria-expanded={expanded}
-          aria-controls={expanded ? listId : undefined}
           data-sidebar-action-for={rowId}
-          onClick={toggle}
           className="absolute left-0 top-1/2 grid h-6 w-[calc(var(--sidebar-row-content-inset)+--spacing(4))] -translate-y-1/2 place-items-center rounded-md text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <ChevronDownIcon aria-hidden className={cn("size-3", !expanded && "-rotate-90")} />
-        </button>
+        </CollapsibleTrigger>
       </div>
-      {expanded ? (
-        <SidebarBotThreadList
-          {...props}
-          environmentId={environmentId}
-          id={listId}
-          parentRowId={rowId}
-        />
-      ) : null}
-    </li>
+      <CollapsiblePanel inert={!expanded} motion="fall">
+        <SidebarBotThreadList {...props} environmentId={environmentId} parentRowId={rowId} />
+      </CollapsiblePanel>
+    </Collapsible>
   );
 });
 
 function SidebarBotThreadList(props: {
   readonly environmentId: EnvironmentId;
-  readonly id: string;
   readonly parentRowId: string;
   readonly parents: ReadonlyArray<ThreadId>;
   readonly threads: ReadonlyArray<BotThreadRow>;
@@ -395,36 +384,42 @@ function SidebarBotThreadList(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retains registry entries for families with idle subagents while this bot's list is mounted
   useEffect(() => families.mount(), [families]);
   const hiddenCount = Math.max(0, props.threads.length - BOT_THREAD_PREVIEW_COUNT);
+  const renderThread = (item: BotThreadRow) => (
+    <SidebarBotThreadLink
+      key={item.thread.id}
+      item={item}
+      routeThreadKey={props.routeThreadKey}
+      parentRowId={props.parentRowId}
+    />
+  );
   return (
-    <ul
-      id={props.id}
-      className="ml-[calc(var(--sidebar-row-content-inset)+--spacing(1.5))] border-l border-sidebar-border pl-1.5"
+    <Collapsible
+      open={showAll}
+      render={<ul className="ml-[calc(var(--sidebar-row-content-inset)+--spacing(3.5))]" />}
     >
       {!failed && props.threads.length === 0 ? (
         <li className="px-2 py-1 text-xs text-sidebar-muted-foreground">
           {loading ? gt`Loading…` : gt`No delegated threads yet.`}
         </li>
       ) : null}
-      {(showAll ? props.threads : props.threads.slice(0, BOT_THREAD_PREVIEW_COUNT)).map((item) => (
-        <SidebarBotThreadLink
-          key={item.thread.id}
-          item={item}
-          routeThreadKey={props.routeThreadKey}
-          parentRowId={props.parentRowId}
-        />
-      ))}
+      {props.threads.slice(0, BOT_THREAD_PREVIEW_COUNT).map(renderThread)}
       {hiddenCount > 0 ? (
-        <li>
-          <button
-            type="button"
-            data-sidebar-row={`${props.parentRowId}:more`}
-            data-sidebar-parent={props.parentRowId}
-            onClick={() => setShowAll((value) => !value)}
-            className="w-full rounded-md px-2 py-1 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            {showAll ? gt`Show less` : gt`Show ${{ count: hiddenCount }} more`}
-          </button>
-        </li>
+        <>
+          <CollapsiblePanel render={<li className="list-none" />} inert={!showAll} motion="fall">
+            <ul>{props.threads.slice(BOT_THREAD_PREVIEW_COUNT).map(renderThread)}</ul>
+          </CollapsiblePanel>
+          <li>
+            <button
+              type="button"
+              data-sidebar-row={`${props.parentRowId}:more`}
+              data-sidebar-parent={props.parentRowId}
+              onClick={() => setShowAll((value) => !value)}
+              className="w-full rounded-md px-2 py-1 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              {showAll ? gt`Show less` : gt`Show ${{ count: hiddenCount }} more`}
+            </button>
+          </li>
+        </>
       ) : null}
       {failed ? (
         <li>
@@ -439,7 +434,7 @@ function SidebarBotThreadList(props: {
           </button>
         </li>
       ) : null}
-    </ul>
+    </Collapsible>
   );
 }
 

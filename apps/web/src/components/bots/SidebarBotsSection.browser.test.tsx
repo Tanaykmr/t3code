@@ -193,6 +193,14 @@ it("reveals five child rows, supports keyboard navigation, and remembers collaps
   await expect.element(screen.getByText("Task 1")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Show less" }));
   await expect.element(screen.getByText("Task 2")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
+  (bot.element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowLeft}{ArrowDown}");
+  await expect.element(chevron).toHaveAttribute("aria-expanded", "false");
+  await expect.element(bot).toHaveFocus();
+  await expect.element(screen.getByText("Task 7")).not.toBeInTheDocument();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(screen.getByRole("button", { name: "Show 2 more" })).toBeVisible();
   await screen.unmount();
   await using restored = await render(section);
   const restoredChevron = restored.getByRole("button", { name: chevronName });
